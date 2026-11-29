@@ -31,11 +31,11 @@ require_relative 'unmask_repos'
 # @example Iterate through repositories processing issues
 #   Fbe.iterate do
 #     as 'issues_iterator'
-#     by '(and (eq what "issue") (gt created_at $before))'
+#     by '(agg (and (eq what "issue") (eq repository $repository) (gt number $before)) (min number))'
 #     repeats 5
-#     over do |repository_id, issue_id|
-#       process_issue(repository_id, issue_id)
-#       issue_id + 1
+#     over do |repository_id, issue_number|
+#       $loog.info("Processing issue ##{issue_number} in repository ##{repository_id}")
+#       issue_number
 #     end
 #   end
 def Fbe.iterate(
@@ -67,14 +67,15 @@ end
 # resuming after interruptions.
 #
 # @example Processing pull requests with state management
-#   iterator = Fbe::Iterate.new(fb: fb, loog: loog, options: options, global: global)
+#   iterator = Fbe::Iterate.new(
+#     fb: fb, loog: loog, options: options, global: global, epoch: epoch, kickoff: kickoff
+#   )
 #   iterator.as('pull_requests')
-#   iterator.by('(and (eq what "pull_request") (gt number $before))')
+#   iterator.by('(agg (and (eq what "pull_request") (eq repository $repository) (gt number $before)) (min number))')
 #   iterator.repeats(10)
-#   iterator.over(timeout: 600) do |repo_id, pr_number|
-#     # Process pull request
-#     fetch_and_store_pr(repo_id, pr_number)
-#     pr_number + 1  # Return next PR number to process
+#   iterator.over do |repo_id, pr_number|
+#     loog.info("Processing pull request ##{pr_number} in repository ##{repo_id}")
+#     pr_number  # Save the last processed PR number
 #   end
 #
 # Author:: Yegor Bugayenko (yegor256@gmail.com)
