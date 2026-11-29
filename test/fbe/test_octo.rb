@@ -1188,9 +1188,13 @@ class TestOcto < Fbe::Test
     loog = Loog::Buffer.new
     octo = Fbe.octo(loog:, global: {}, options: Judges::Options.new)
     octo.user(456)
-    octo.print_trace!
+    octo.print_trace!(all: true)
     output = loog.to_s
-    assert_includes(output, 'GitHub API trace')
+    assert_includes(output, '/user/456: 1')
+    octo.print_trace!(all: true)
+    printed = loog.to_s.delete_prefix(output)
+    assert_includes(printed, 'GitHub API trace is empty')
+    refute_includes(printed, '/user/456')
   end
 
   def test_works_via_sqlite_store
