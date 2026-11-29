@@ -74,11 +74,14 @@ class TestDeleteOne < Fbe::Test
     f.foo = 2
     f.foo = 3
     id = f._id
+    2.times { fb.insert.what = 'other' }
+    order = fb.query('(exists _id)').each.map(&:_id)
     Fbe.delete_one(f, 'foo', 99, fb:)
     r = fb.query('(eq what "test")').each.first
     assert_equal(1, fb.query('(eq what "test")').each.to_a.size)
     assert_equal(id, r._id, 'The _id must not change when value is not in the array')
     assert_equal([1, 2, 3], r['foo'])
+    assert_equal(order, fb.query('(exists _id)').each.map(&:_id), 'An unchanged fact must keep its position')
   end
 
   def test_preserves_system_props_on_decorated_fb
