@@ -247,6 +247,26 @@ class SqliteStoreTest < Fbe::Test
     end
   end
 
+  def test_bad_read_preserves_a_replacement_written_during_decoding
+    with_tmpfile('shared.db') do |path|
+      reader = Fbe::Middleware::SqliteStore.new(path, '1.0')
+      writer = Fbe::Middleware::SqliteStore.new(path, '1.0')
+      reader.write('k', 'old')
+      SQLite3::Database.open(path) { |db| db.execute("UPDATE cache SET value = 'invalid' WHERE key = 'k'") }
+      inflate = Zlib::Inflate.method(:inflate)
+      replacement =
+        lambda do |bytes|
+          writer.write('k', 'fresh')
+          inflate.call(bytes)
+        end
+      Zlib::Inflate.stub(:inflate, replacement) { assert_nil(reader.read('k')) }
+      assert_equal('fresh', reader.read('k'))
+    ensure
+      reader&.close
+      writer&.close
+    end
+  end
+
   def test_corrupted_compression_stored_data
     with_tmpfile('c.db') do |f|
       SQLite3::Database.new(f).tap do |d|
