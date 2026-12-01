@@ -8,7 +8,7 @@ PATH
       ellipsized (~> 0.3)
       factbase (~> 0.19)
       faraday (~> 2.0)
-      faraday-http-cache (~> 2.5)
+      faraday-http-cache (~> 3.0)
       faraday-multipart (~> 1.1)
       faraday-retry (~> 2.3)
       filesize (~> 0.2)
@@ -29,7 +29,7 @@ PATH
 GEM
   remote: https://rubygems.org/
   specs:
-    activesupport (8.1.3)
+    activesupport (8.1.4.1)
       base64
       bigdecimal
       concurrent-ruby (~> 1.0, >= 1.3.1)
@@ -42,7 +42,7 @@ GEM
       securerandom (>= 0.3)
       tzinfo (~> 2.0, >= 2.0.5)
       uri (>= 0.13.1)
-    addressable (2.9.2)
+    addressable (2.10.0)
       public_suffix (>= 2.0.2, < 8.0)
     ansi (1.6.0)
     ast (2.4.3)
@@ -64,14 +64,14 @@ GEM
     crack (1.0.1)
       bigdecimal
       rexml
-    decoor (0.1.0)
+    decoor (0.1.1)
     drb (2.2.3)
     elapsed (0.3.1)
       loog (~> 0.6)
       tago (~> 0.1)
     ellipsized (0.3.0)
     erb (6.0.7)
-    ethon (0.19.1)
+    ethon (0.19.2)
       ffi (>= 1.15.0)
       logger
     factbase (0.19.16)
@@ -89,7 +89,7 @@ GEM
       faraday-net_http (>= 2.0, < 3.6)
       json
       logger
-    faraday-http-cache (2.8.0)
+    faraday-http-cache (3.0.0)
       faraday (>= 0.8)
     faraday-multipart (1.2.0)
       multipart-post (~> 2.0)
@@ -105,15 +105,15 @@ GEM
     filesize (0.2.0)
     gli (2.22.2)
       ostruct
-    graphql (2.6.3)
+    graphql (2.6.15)
       base64
       fiber-storage
       logger
     graphql-client (0.26.0)
       activesupport (>= 3.0)
       graphql (>= 1.13.0)
-    hashdiff (1.2.1)
-    i18n (1.14.8)
+    hashdiff (1.3.0)
+    i18n (1.15.2)
       concurrent-ruby (~> 1.0)
     intercepted (0.2.0)
     iri (0.11.8)
@@ -180,10 +180,13 @@ GEM
     ostruct (0.6.3)
     others (0.1.1)
     parallel (2.3.0)
-    parser (3.3.13.0)
+    parser (3.3.14.0)
       ast (~> 2.4.1)
       racc
-    prism (1.9.0)
+    prism (2.1.0-arm64-darwin)
+    prism (2.1.0-x64-mingw-ucrt)
+    prism (2.1.0-x86_64-darwin)
+    prism (2.1.0-x86_64-linux-gnu)
     public_suffix (7.0.5)
     qbash (0.8.4)
       backtrace (> 0)
@@ -202,10 +205,10 @@ GEM
       prism (>= 1.6.0)
       rbs (>= 4.0.0)
       tsort
-    regexp_parser (2.13.1)
+    regexp_parser (2.13.4)
     retries (0.0.5)
     rexml (3.4.4)
-    rubocop (1.92.2)
+    rubocop (1.93.0)
       json (>= 2.3)
       language_server-protocol (~> 3.17.0.2)
       lint_roller (~> 1.1.0)
@@ -213,12 +216,14 @@ GEM
       parser (>= 3.3.0.2)
       rainbow (>= 2.2.2, < 4.0)
       regexp_parser (>= 2.11.3, < 3.0)
-      rubocop-ast (>= 1.49.0, < 2.0)
+      rubocop-ast (>= 1.54.0, < 2.0)
       ruby-progressbar (~> 1.7)
       unicode-display_width (>= 2.4.0, < 4.0)
-    rubocop-ast (1.50.0)
+    rubocop-ast (1.54.0)
+      ast (~> 2.4)
       parser (>= 3.3.7.2)
-      prism (~> 1.7)
+      prism (>= 1.7)
+      racc
     rubocop-elegant (0.8.0)
       lint_roller (~> 1.1)
       rubocop (~> 1.75)
@@ -263,12 +268,12 @@ GEM
     verbose (0.1.0)
       loog (~> 0.2)
       tago (~> 0.0)
-    webmock (3.34.0)
+    webmock (4.0.0)
       addressable (>= 2.8.0)
-      crack (>= 0.3.2)
+      crack (>= 0.4.6)
       hashdiff (>= 0.4.0, < 2.0.0)
     yaml (0.4.0)
-    yard (0.9.45)
+    yard (0.9.46)
 
 PLATFORMS
   arm64-darwin-22
@@ -297,7 +302,7 @@ DEPENDENCIES
   rubocop-rake (~> 0.7)
   simplecov (~> 1.0)
   simplecov-cobertura (~> 4.0)
-  webmock (~> 3.25)
+  webmock (~> 4.0)
   yard (~> 0.9)
 
 BUNDLED WITH
