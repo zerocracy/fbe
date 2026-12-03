@@ -769,7 +769,8 @@ class Fbe::FakeOctokit # rubocop:disable Metrics/ClassLength
   end
 
   def search_issues(query, _options = {})
-    if query.include?('type:pr') && query.include?('is:unmerged')
+    pull = query.scan(/(?:[^\s"]+|"[^"]*")+/).intersect?(%w[type:pr is:pr])
+    if pull && query.include?('is:unmerged')
       {
         total_count: 1,
         incomplete_results: false,
@@ -781,7 +782,7 @@ class Fbe::FakeOctokit # rubocop:disable Metrics/ClassLength
           }
         ]
       }
-    elsif query.include?('type:pr') && query.include?('is:merged')
+    elsif pull && query.include?('is:merged')
       {
         total_count: 1,
         incomplete_results: false,
@@ -795,7 +796,7 @@ class Fbe::FakeOctokit # rubocop:disable Metrics/ClassLength
           }
         ]
       }
-    elsif query.include?('type:pr')
+    elsif pull
       {
         total_count: 2,
         incomplete_results: false,
