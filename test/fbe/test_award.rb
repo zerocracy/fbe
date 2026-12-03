@@ -149,6 +149,28 @@ class TestAward < Fbe::Test
     refute_includes(md, 'INNER', md)
   end
 
+  def test_keeps_boolean_groups_in_the_published_policy
+    large = '(gt hoc 40)'
+    discussed = '(gt comments 3)'
+    reviewed = '(gt reviews 0)'
+    inputs = { hoc: 100, comments: 0, reviews: 0 }
+    {
+      "(and (or #{large} #{discussed}) #{reviewed})" =>
+        ['(_hoc_ > **40** or _comments_ > **3**) and _reviews_ > **0**', 0],
+      "(or #{large} (and #{discussed} #{reviewed}))" =>
+        ['_hoc_ > **40** or (_comments_ > **3** and _reviews_ > **0**)', 10],
+      "(not (and #{large} #{reviewed}))" => ['not (_hoc_ > **40** and _reviews_ > **0**)', 10],
+      "(not (or #{large} #{reviewed}))" => ['not (_hoc_ > **40** or _reviews_ > **0**)', 0],
+      "(and (not #{large}) #{reviewed})" => ['not _hoc_ > **40** and _reviews_ > **0**', 0],
+      "(and #{large} (and #{discussed} #{reviewed}))" =>
+        ['_hoc_ > **40** and _comments_ > **3** and _reviews_ > **0**', 0]
+    }.each do |condition, (published, points)|
+      award = Fbe::Award.new("(award (give (if #{condition} 10 0) 'for the change'))")
+      assert_includes(award.bylaw.markdown, "if #{published} then **10** else **0**", condition)
+      assert_equal(points, award.bill(inputs).points, condition)
+    end
+  end
+
   def test_between_in_bylaw_markdown
     a = Fbe::Award.new('(award (set b (between x 3 120)) (give b "test"))')
     md = a.bylaw.markdown
