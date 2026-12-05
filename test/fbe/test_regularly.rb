@@ -4,6 +4,7 @@
 # SPDX-License-Identifier: MIT
 
 require 'factbase'
+require 'judges/options'
 require 'loog'
 require_relative '../../lib/fbe/regularly'
 require_relative '../test__helper'
@@ -13,6 +14,42 @@ require_relative '../test__helper'
 # Copyright:: Copyright (c) 2024-2026 Zerocracy
 # License:: MIT
 class TestRegularly < Fbe::Test
+  def test_reads_area_with_backslashes
+    times = [0, 0.5, 2]
+    ['tail\\', 'path\\to\\file', "slash\\'quote", 'slash\\"quote', "line\nbreak\\"].each do |area|
+      fb = Fbe.fb(fb: Factbase.new, global: {}, options: Judges::Options.new, loog: Loog::NULL)
+      pmp = fb.insert
+      pmp.what = 'pmp'
+      pmp.area = area
+      pmp.interval = 1
+      runs = 0
+      now = Time.now
+      times.each do |elapsed|
+        Time.stub(:now, now + (elapsed * 86_400)) do
+          Fbe.regularly(area, 'interval', fb:, judge: 'test', loog: Loog::NULL) { runs += 1 }
+        end
+      end
+      assert_equal(2, runs, "The configured interval in days was ignored for #{area.inspect}")
+    end
+  end
+
+  def test_reuses_marker_with_backslashes
+    times = [0, 0.5, 16]
+    ['tail\\', 'path\\to\\file', "slash\\'quote", 'slash\\"quote', "line\nbreak\\"].each do |judge|
+      fb = Fbe.fb(fb: Factbase.new, global: {}, options: Judges::Options.new, loog: Loog::NULL)
+      runs = 0
+      now = Time.now
+      times.each do |elapsed|
+        Time.stub(:now, now + (elapsed * 86_400)) do
+          Fbe.regularly('quality', 'interval', fb:, judge:, loog: Loog::NULL) { runs += 1 }
+        end
+      end
+      assert_equal(2, runs, "The marker was ignored for #{judge.inspect}")
+      assert_equal(2, fb.size)
+      assert(fb.query('(always)').each.all? { |f| f.judge == judge })
+    end
+  end
+
   def test_simple
     fb = Factbase.new
     loog = Loog::NULL
