@@ -515,6 +515,8 @@ class Fbe::Graph # rubocop:disable Metrics/ClassLength
   # @param [Time] till The datetime to
   # @return [Hash] A hash with total issues and pulls
   def total_issues_created(owner, name, since, till = Time.now)
+    since = since.ceil
+    return { 'issues' => 0, 'pulls' => 0 } if since > till
     window = "created:#{since.utc.iso8601}..#{till.utc.iso8601}"
     result = query(
       <<~GRAPHQL
