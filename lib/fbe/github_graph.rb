@@ -730,7 +730,7 @@ class Fbe::Graph # rubocop:disable Metrics/ClassLength
           begin
             response = @http.request(request)
             return response unless readable && response.is_a?(Net::HTTPServerError) && attempts < 4
-          rescue Net::OpenTimeout, Net::ReadTimeout, Net::WriteTimeout
+          rescue Net::OpenTimeout, Net::ReadTimeout, Net::WriteTimeout, EOFError, Errno::ECONNRESET
             raise unless readable && attempts < 4
           end
           sleep((ENV['RACK_ENV'] == 'test' ? 0.01 : 4) * (2**attempts))
