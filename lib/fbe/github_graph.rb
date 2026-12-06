@@ -459,6 +459,8 @@ class Fbe::Graph # rubocop:disable Metrics/ClassLength
   # @param [Time] till The datetime to, the moment of the call by default
   # @return [Hash] A hash with total commits and hocs
   def total_commits_pushed(owner, name, since, till = Time.now)
+    since = since.ceil
+    return { 'commits' => 0, 'hoc' => 0 } if since > till
     cursor = nil
     total = 0
     hoc = 0
