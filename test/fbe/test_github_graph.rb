@@ -902,6 +902,23 @@ class TestGitHubGraph < Fbe::Test
     assert_equal(1, pulls[0]['reviews'].size)
   end
 
+  def test_review_batch_can_request_two_pages_of_one_pull
+    graph = Fbe::Graph.new(token: 'test')
+    graph.define_singleton_method(:query) do |query|
+      fields = GraphQL.parse(query).definitions.first.selections.first.selections
+      pages =
+        fields.to_h do |field|
+          reviews = field.selections.find { |selection| selection.name == 'reviews' }
+          cursor = reviews.arguments.find { |argument| argument.name == 'after' }&.value
+          page = { 'nodes' => [], 'pageInfo' => { 'endCursor' => cursor } }
+          [field.alias, { 'id' => 'PR_42', 'number' => 42, 'reviews' => page }]
+        end
+      { 'repository' => pages }
+    end
+    result = graph.pull_request_reviews('foo', 'bar', pulls: [[42, nil], [42, 'next'], [42, 'next']])
+    assert_equal([nil, 'next'], result.map { |pull| pull['reviews_next_cursor'] })
+  end
+
   def test_real_pull_request_reviews_omits_after_when_cursor_is_nil
     WebMock.disable_net_connect!
     graph = Fbe::Graph.new(token: 'fake')

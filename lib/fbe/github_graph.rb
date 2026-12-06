@@ -397,11 +397,11 @@ class Fbe::Graph # rubocop:disable Metrics/ClassLength
   def pull_request_reviews(owner, name, pulls: [])
     return [] if pulls.empty?
     requests =
-      pulls.map do |number, cursor|
+      pulls.uniq.each_with_index.map do |(number, cursor), index|
         num = numeric(number)
         after = "after: #{literal(cursor)}, " unless cursor.nil?
         <<~GRAPHQL
-          pr_#{num}: pullRequest(number: #{num}) {
+          pr_#{index}: pullRequest(number: #{num}) {
             id
             number
             reviews(#{after}first: 100) {
