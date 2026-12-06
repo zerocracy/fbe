@@ -1482,6 +1482,18 @@ class TestOcto < Fbe::Test
     assert_equal('0.19.0', rel[:tag_name])
   end
 
+  def test_fake_release_retains_publication_time
+    client = Fbe::FakeOctokit.new
+    now = Time.utc(2026, 1, 1)
+    client.stub(:random_time, -> { now += 1 }) do
+      first, second = client.releases('yegor256/test')
+      detail = client.release("https://api.github.com/repos/yegor256/test/releases/#{first[:id]}")
+      assert_equal(first[:created_at], detail[:created_at])
+      assert_equal(first[:published_at], detail[:published_at])
+      refute_equal(first[:published_at], second[:published_at])
+    end
+  end
+
   def test_fake_milestones
     o = Fbe.octo(loog: Loog::NULL, global: {}, options: Judges::Options.new({ 'testing' => true }))
     list = o.list_milestones('yegor256/test', state: 'all')
