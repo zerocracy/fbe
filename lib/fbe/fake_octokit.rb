@@ -25,6 +25,11 @@ require 'zlib'
 # @note All methods return static or pseudo-random data
 # @note No actual API calls are made
 class Fbe::FakeOctokit # rubocop:disable Metrics/ClassLength
+  # Captures the clock used by the historical repository events.
+  def initialize
+    @epoch = Time.now
+  end
+
   # Generates a random time in the past.
   #
   # @return [Time] A random time within the last 10,000 seconds
@@ -595,6 +600,7 @@ class Fbe::FakeOctokit # rubocop:disable Metrics/ClassLength
         deletions: 5
       }
     elsif number == 172
+      merged = @epoch - 180
       {
         id: 1_990_323_142,
         number: 172,
@@ -619,7 +625,9 @@ class Fbe::FakeOctokit # rubocop:disable Metrics/ClassLength
           ref: 'zerocracy/judges',
           sha: '74d0c234967de0f690805c6943e78db42a294c1a'
         },
-        merged_at: Time.now,
+        closed_at: merged,
+        merged_at: merged,
+        merged_by: { id: 42 },
         comments: 2,
         review_comments: 2,
         commits: 1,
@@ -1004,7 +1012,7 @@ class Fbe::FakeOctokit # rubocop:disable Metrics/ClassLength
   end
 
   def repository_events(repo, _options = {}) # rubocop:disable Metrics/MethodLength
-    time = Time.now
+    time = @epoch
     [
       {
         id: '123',
