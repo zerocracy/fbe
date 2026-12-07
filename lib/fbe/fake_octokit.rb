@@ -1586,8 +1586,8 @@ class Fbe::FakeOctokit # rubocop:disable Metrics/ClassLength
     }.merge(known)
   end
 
-  def compare(_repo, _start, _end)
-    {
+  def compare(_repo, base, head)
+    result = {
       base_commit: {
         sha: '498464613c0b9',
         commit: {
@@ -1669,6 +1669,11 @@ class Fbe::FakeOctokit # rubocop:disable Metrics/ClassLength
         }
       ]
     }
+    return result unless base == head
+    result.merge(
+      status: 'identical', ahead_by: 0, behind_by: 0, total_commits: 0,
+      commits: [], files: [], merge_base_commit: result[:base_commit]
+    )
   end
 
   def tree(_repo, _tree_sha, _options = {})
