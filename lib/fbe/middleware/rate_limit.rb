@@ -86,8 +86,8 @@ class Fbe::Middleware::RateLimit < Faraday::Middleware
       @used = consumed(response)
       @searchused = consumed(response, :search)
       @counter = 0
+      Faraday::Response.new(response_env(env, response))
     end
-    response
   end
 
   # Tracks non-rate_limit requests and decrements counter.
