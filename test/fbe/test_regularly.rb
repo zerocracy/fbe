@@ -13,6 +13,20 @@ require_relative '../test__helper'
 # Copyright:: Copyright (c) 2024-2026 Zerocracy
 # License:: MIT
 class TestRegularly < Fbe::Test
+  def test_configured_window_spans_exactly_the_requested_days
+    fb = Factbase.new
+    pmp = fb.insert
+    pmp.what = 'pmp'
+    pmp.area = 'quality'
+    pmp.days = 0.5
+    clock = Time.utc(2026, 1, 20)
+    Time.stub(:now, -> { clock += 3 }) do
+      Fbe.regularly('quality', 'interval', 'days', fb:, judge: 'coverage', loog: Loog::NULL) do |fact|
+        assert_equal(12 * 60 * 60, fact.when - fact.since)
+      end
+    end
+  end
+
   def test_simple
     fb = Factbase.new
     loog = Loog::NULL
