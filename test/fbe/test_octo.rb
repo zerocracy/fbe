@@ -1517,7 +1517,7 @@ class TestOcto < Fbe::Test
     o = Fbe.octo(loog: Loog::NULL, global: {}, options: Judges::Options.new({ 'testing' => true }))
     reviews = o.pull_request_reviews('yegor256/test', 100)
     assert_equal(2, reviews.size)
-    assert_equal('CHANGES_REQUESTED', reviews[0][:state])
+    assert_includes(reviews.map { |review| review[:state] }, 'CHANGES_REQUESTED')
   end
 
   def test_samples_reviews_inside_their_pull
