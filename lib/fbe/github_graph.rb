@@ -474,6 +474,9 @@ class Fbe::Graph # rubocop:disable Metrics/ClassLength
                     history(#{after}first: 100, since: "#{since.utc.iso8601}", until: "#{till.utc.iso8601}") {
                       totalCount
                       nodes {
+                        parents {
+                          totalCount
+                        }
                         additions
                         deletions
                       }

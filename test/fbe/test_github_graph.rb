@@ -653,8 +653,8 @@ class TestGitHubGraph < Fbe::Test
               'history' => {
                 'totalCount' => 5,
                 'nodes' => [
-                  { 'additions' => 100, 'deletions' => 10 },
-                  { 'additions' => 50, 'deletions' => 5 }
+                  { 'parents' => { 'totalCount' => 1 }, 'additions' => 100, 'deletions' => 10 },
+                  { 'parents' => { 'totalCount' => 2 }, 'additions' => 50, 'deletions' => 5 }
                 ],
                 'pageInfo' => { 'endCursor' => nil, 'hasNextPage' => false }
               }
@@ -712,7 +712,7 @@ class TestGitHubGraph < Fbe::Test
             'target' => {
               'history' => {
                 'totalCount' => 2,
-                'nodes' => [{ 'additions' => 7, 'deletions' => 3 }],
+                'nodes' => [{ 'parents' => { 'totalCount' => 1 }, 'additions' => 7, 'deletions' => 3 }],
                 'pageInfo' => { 'endCursor' => 'Y3Vyc29y', 'hasNextPage' => pages.size < 2 }
               }
             }
@@ -724,6 +724,10 @@ class TestGitHubGraph < Fbe::Test
       'foo', 'bar', Time.parse('2024-01-05T07:00:00Z'), Time.parse('2024-02-09T21:13:44Z')
     )
     assert_equal({ 'commits' => 2, 'hoc' => 20 }, result)
+    pages.each do |page|
+      refute_match(/\boid\b/, page)
+      assert_match(/parents\s*\{\s*totalCount\s*\}/, page)
+    end
     assert_equal(
       2, pages.count { _1.include?('until: "2024-02-09T21:13:44Z"') },
       'a page of the history goes out without the upper bound on the commit date'
