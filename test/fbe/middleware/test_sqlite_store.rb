@@ -279,6 +279,22 @@ class SqliteStoreTest < Fbe::Test
     end
   end
 
+  def test_keeps_the_age_of_legacy_entries
+    with_tmpfile('cache.db') do |file|
+      SQLite3::Database.open(file) do |db|
+        db.execute('CREATE TABLE cache(key TEXT UNIQUE NOT NULL, value TEXT, touched_at TEXT NOT NULL)')
+        { 'stale' => Time.now.utc - 10_800, 'fresh' => Time.now.utc }.each do |key, time|
+          db.execute('INSERT INTO cache VALUES(?, ?, ?)', [key, Zlib::Deflate.deflate(JSON.dump(key)), time.iso8601])
+        end
+      end
+      store = Fbe::Middleware::SqliteStore.new(file, '0.0.1', ttl: 2)
+      assert_nil(store.read('stale'))
+      assert_equal('fresh', store.read('fresh'))
+    ensure
+      store&.close
+    end
+  end
+
   def test_upgrade_sqlite_schema_for_add_created_at_column
     with_tmpfile('a.db') do |f|
       SQLite3::Database.new(f).tap do |d|
