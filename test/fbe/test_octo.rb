@@ -58,6 +58,18 @@ class TestOcto < Fbe::Test
     assert_equal('User', o.user(42)[:type])
   end
 
+  def test_finds_pulls_by_the_commit
+    fake = Fbe::FakeOctokit.new
+    repo = 'zerocracy/test'
+    merged = fake.pull_requests(repo).find { |pull| pull[:number] == 100 }
+    assert_equal([100], fake.commit_pulls(repo, merged[:merge_commit_sha]).map { |pull| pull[:number] })
+    assert_equal(
+      [172], fake.commit_pulls(repo, fake.pull_request(repo, 172).dig(:head, :sha)).map { |pull| pull[:number] }
+    )
+    head = fake.repository_events(repo).find { |event| event[:type] == 'PushEvent' }.dig(:payload, :head)
+    assert_empty(fake.commit_pulls(repo, head))
+  end
+
   def test_fake_events_have_one_repo_shape
     events = Fbe::FakeOctokit.new.repository_events('yegor256/judges')
     events.each do |e|
