@@ -55,6 +55,7 @@ class Fbe::Graph # rubocop:disable Metrics/ClassLength
   def initialize(token:, host: 'api.github.com')
     @token = token
     @host = host
+    @mutex = Mutex.new
   end
 
   # Executes a GraphQL query against the GitHub API.
@@ -674,14 +675,14 @@ class Fbe::Graph # rubocop:disable Metrics/ClassLength
   #
   # @return [GraphQL::Client] A configured GraphQL client for GitHub
   def client
-    @client ||=
-      begin
-        http = HTTP.new(@token, @host)
-        schema = GraphQL::Client.load_schema(http)
-        c = GraphQL::Client.new(schema:, execute: http)
-        c.allow_dynamic_queries = true
-        c
-      end
+    @mutex.synchronize do
+      return @client if @client
+      http = HTTP.new(@token, @host)
+      schema = GraphQL::Client.load_schema(http)
+      client = GraphQL::Client.new(schema:, execute: http)
+      client.allow_dynamic_queries = true
+      @client = client
+    end
   end
 
   # HTTP transport class for GraphQL client to communicate with GitHub API
