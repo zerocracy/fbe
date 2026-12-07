@@ -34,6 +34,23 @@ class TestUnmaskRepos < Fbe::Test
     assert_predicate(list.size, :positive?)
   end
 
+  def test_scans_a_renamed_repo_once
+    stub_request(:get, 'https://api.github.com/rate_limit').to_return(
+      body: '{}', headers: { 'X-RateLimit-Remaining' => '222' }
+    )
+    stub_request(:get, 'https://api.github.com/repos/old/project').to_return(
+      status: 301, headers: { 'Location' => 'https://api.github.com/repos/new/project' }
+    )
+    { 'new/project' => 42, 'other/project' => 73 }.each do |name, id|
+      stub_request(:get, "https://api.github.com/repos/#{name}").to_return(
+        body: { id:, full_name: name, archived: false }.to_json, headers: { 'Content-Type' => 'application/json' }
+      )
+    end
+    opts = Judges::Options.new({ 'repositories' => 'old/project,new/project,other/project' })
+    list = Fbe.unmask_repos(options: opts, global: {}, loog: Loog::NULL)
+    assert_equal(%w[old/project other/project], list.sort)
+  end
+
   def test_fails_on_broken_names
     WebMock.disable_net_connect!
     stub_request(:get, 'https://api.github.com/rate_limit').to_return(
