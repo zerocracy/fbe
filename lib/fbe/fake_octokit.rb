@@ -430,14 +430,14 @@ class Fbe::FakeOctokit # rubocop:disable Metrics/ClassLength
     repo = name.is_a?(Integer) ? 'yegor256/test' : name
     repo = 'zerocracy/baza' if name == 1439
     repo = 'foo/bazz' if name == 810
-    key = name.is_a?(String) ? name.downcase : name
+    key = name.to_s.downcase
     {
-      id: name_to_number(key),
+      id: name_to_number(name),
       full_name: repo,
       default_branch: 'master',
       private: false,
       owner: {
-        login: name.to_s.split('/')[0], id: key.to_s.start_with?('zerocracy/') ? 24_234_201 : 526_301,
+        login: name.to_s.split('/')[0], id: key.start_with?('zerocracy/') ? 24_234_201 : 526_301,
         site_admin: false
       },
       html_url: "https://github.com/#{name}",
@@ -1006,13 +1006,12 @@ class Fbe::FakeOctokit # rubocop:disable Metrics/ClassLength
 
   def repository_events(repo, _options = {}) # rubocop:disable Metrics/MethodLength
     time = Time.now
-    rid = name_to_number(repo.is_a?(String) ? repo.downcase : repo)
     [
       {
         id: '123',
         type: 'PushEvent',
         repo: {
-          id: rid,
+          id: name_to_number(repo),
           name: repo,
           url: "https://api.github.com/repos/#{repo}"
         },
@@ -1034,7 +1033,7 @@ class Fbe::FakeOctokit # rubocop:disable Metrics/ClassLength
         id: '124',
         type: 'IssuesEvent',
         repo: {
-          id: rid,
+          id: name_to_number(repo),
           name: repo,
           url: "https://api.github.com/repos/#{repo}"
         },
@@ -1056,7 +1055,7 @@ class Fbe::FakeOctokit # rubocop:disable Metrics/ClassLength
         id: '125',
         type: 'IssuesEvent',
         repo: {
-          id: rid,
+          id: name_to_number(repo),
           name: repo,
           url: "https://api.github.com/repos/#{repo}"
         },
@@ -1080,7 +1079,7 @@ class Fbe::FakeOctokit # rubocop:disable Metrics/ClassLength
         actor: { id: 42 },
         type: 'PullRequestEvent',
         repo: {
-          id: rid,
+          id: name_to_number(repo),
           name: repo,
           url: "https://api.github.com/repos/#{repo}"
         },
@@ -1095,7 +1094,7 @@ class Fbe::FakeOctokit # rubocop:disable Metrics/ClassLength
               ref: 'master',
               sha: '93fe488b9967de0f690805c6943e78db42a294c1a',
               repo: {
-                id: rid,
+                id: name_to_number(repo),
                 name: repo,
                 url: "https://api.github.com/repos/#{repo}"
               }
@@ -1113,7 +1112,7 @@ class Fbe::FakeOctokit # rubocop:disable Metrics/ClassLength
         actor: { id: 42 },
         type: 'PullRequestEvent',
         repo: {
-          id: rid,
+          id: name_to_number(repo),
           name: repo,
           url: "https://api.github.com/repos/#{repo}"
         },
@@ -1128,7 +1127,7 @@ class Fbe::FakeOctokit # rubocop:disable Metrics/ClassLength
               ref: 'master',
               sha: '125f234967de0f690805c6943e78db42a294c1a',
               repo: {
-                id: rid,
+                id: name_to_number(repo),
                 name: repo,
                 url: "https://api.github.com/repos/#{repo}"
               }
