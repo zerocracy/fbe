@@ -180,11 +180,17 @@ class Fbe::Conclude
   #    end
   #  end
   #
+  # The matching fact is fetched again inside its transaction. An abstract
+  # term bypasses cached handles from earlier transactions; the unset
+  # +$fbe_transaction+ parameter leaves the selection unchanged.
+  #
   # @yield [Factbase::Fact] The next fact found by the query
   # @return [Integer] The count of the facts processed
   def consider(&)
-    roll do |_fbt, a|
-      yield(a)
+    roll do |fbt, a|
+      term = Factbase::Syntax.new("(and #{@query} (absent $fbe_transaction))").to_term
+      current = fbt.query(term).each.find { |f| source(f).equal?(source(a)) }
+      yield(current) unless current.nil?
       nil
     end
   end
@@ -251,6 +257,23 @@ class Fbe::Conclude
   rescue Fbe::OffQuota => e
     @loog.info(e.message)
     passed
+  end
+
+  # Finds the backing map through fact and transaction decorators.
+  #
+  # Map identity distinguishes even identical facts without an +_id+.
+  # The transaction's copy-on-write map wraps the original map until written.
+  #
+  # @param [Factbase::Fact] fact The fact to unwrap
+  # @return [Hash] The original backing map
+  def source(fact)
+    keys = %i[@fact @origin @map]
+    until fact.is_a?(Hash)
+      key = keys.find { |k| fact.instance_variable_defined?(k) }
+      raise(Fbe::Error, "Can't find the backing map of #{fact.class}") if key.nil?
+      fact = fact.instance_variable_get(key)
+    end
+    fact
   end
 
   # Populates a new fact based on a previous fact and a processing block.
