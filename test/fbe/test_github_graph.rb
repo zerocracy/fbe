@@ -758,6 +758,21 @@ class TestGitHubGraph < Fbe::Test
     assert_equal(0, result['pulls'])
   end
 
+  def test_searches_only_seconds_inside_the_issue_window
+    graph = Fbe::Graph.new(token: 'test')
+    queries = []
+    graph.define_singleton_method(:query) do |q|
+      queries << q
+      { 'issues' => { 'issueCount' => 2 }, 'pulls' => { 'issueCount' => 1 } }
+    end
+    second = Time.utc(2026, 12, 6, 7, 32, 3)
+    since = second + Rational(1, 2)
+    assert_equal({ 'issues' => 0, 'pulls' => 0 }, graph.total_issues_created('foo', 'bar', since, since))
+    assert_empty(queries)
+    assert_equal({ 'issues' => 2, 'pulls' => 1 }, graph.total_issues_created('foo', 'bar', since, since + 1))
+    assert_equal(2, queries.fetch(0).scan('created:2026-12-06T07:32:04Z..2026-12-06T07:32:04Z').size)
+  end
+
   def test_real_total_issues_created_bounds_the_issue_search
     WebMock.disable_net_connect!
     seed = Random.new_seed
