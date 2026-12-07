@@ -1056,6 +1056,24 @@ class TestOcto < Fbe::Test
     assert_operator(shown + skipped, :>=, total)
   end
 
+  def test_print_trace_counts_urls_that_shorten_to_the_same_label
+    loog = Loog::Buffer.new
+    stub_request(:get, 'https://api.github.com/rate_limit')
+      .to_return(body: '{"rate":{"remaining":222}}', headers: { 'X-RateLimit-Remaining' => '222' })
+    queries = %w[first second].map { |word| "#{'a' * 40}#{word}#{'z' * 40}" }
+    queries.each do |query|
+      stub_request(:get, 'https://api.github.com/issues').with(query: { q: query })
+        .to_return(body: '[]', headers: { 'Cache-Control' => 'no-store' })
+    end
+    octo = Fbe.octo(loog:, global: {}, options: Judges::Options.new)
+    [*queries, queries.first].each { |query| octo.get('/issues', q: query) }
+    octo.print_trace!(all: true)
+    header, *rows = loog.to_s.lines.drop_while { |line| !line.include?('GitHub API trace') }
+    urls, requests = header.match(/(\d+) URLs vs (\d+) requests/).captures.map { |n| Integer(n, 10) }
+    assert_equal(requests - 1, urls)
+    assert_match(/: 3 \([^)]+\), 2 distinct URLs/, rows.find { |line| line.include?('/issues?') })
+  end
+
   def test_print_trace
     loog = Loog::Buffer.new
     WebMock.disable_net_connect!

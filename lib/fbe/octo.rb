@@ -157,6 +157,7 @@ def Fbe.octo(options: $options, global: $global, loog: $loog) # rubocop:disable 
                       query = "?#{query.ellipsized(40)}" if query
                       "#{uri.scheme}://#{uri.host}#{uri.path}#{query}"
                     end
+                  distinct = grouped.transform_values { |entries| entries.uniq { |e| e[:url] }.size }
                   message = grouped
                     .sort_by { |_path, entries| -entries.count }
                     .map do |path, entries|
@@ -165,13 +166,14 @@ def Fbe.octo(options: $options, global: $global, loog: $loog) # rubocop:disable 
                         path.gsub(%r{^https://api.github.com/}, '/'),
                         ': ',
                         entries.count,
-                        " (#{entries.sum { |e| e[:duration] }.seconds})"
+                        " (#{entries.sum { |e| e[:duration] }.seconds})",
+                        (", #{distinct[path]} distinct URLs" if distinct[path] > 1)
                       ].join
                     end
                     .take(max)
                     .join("\n")
                   @loog.info(
-                    "GitHub API trace (#{grouped.count} URLs vs #{shown.count} requests, " \
+                    "GitHub API trace (#{distinct.values.sum} URLs vs #{shown.count} requests, " \
                     "#{@trace.count - shown.count} fast ones skipped, " \
                     "#{@origin.rate_limit!.remaining} quota left):\n#{message}"
                   )
