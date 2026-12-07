@@ -635,6 +635,7 @@ class Fbe::Graph # rubocop:disable Metrics/ClassLength
     return thread if comments.nil?
     nodes = comments['nodes'].to_a
     info = comments['pageInfo'] || {}
+    nodes = nodes.dup if info['hasNextPage']
     cursor = info['endCursor']
     while info['hasNextPage']
       page =
@@ -663,7 +664,7 @@ class Fbe::Graph # rubocop:disable Metrics/ClassLength
           GRAPHQL
         )&.to_h&.dig('node', 'comments')
       break if page.nil?
-      nodes += page['nodes'] || []
+      nodes.concat(page['nodes'] || [])
       info = page['pageInfo'] || {}
       cursor = info['endCursor']
     end
