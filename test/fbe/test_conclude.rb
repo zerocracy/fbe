@@ -25,6 +25,11 @@ class TestConclude < Fbe::Test
     assert_equal([7, 8], followed_who('(exists foo)'), 'Without a rewrite every value must be copied')
   end
 
+  def test_follow_ignores_projected_names_in_strings_and_comments
+    assert_equal([7, 8], followed_who("(and (exists foo) (eq '(as who x)' '(as who x)'))"))
+    assert_equal([7, 8], followed_who("(and (exists foo) # (as who x)\n(exists assignee))"))
+  end
+
   def test_with_defaults
     $fb = Factbase.new
     $epoch = Time.now
