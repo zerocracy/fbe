@@ -37,7 +37,12 @@ class Fbe::FakeOctokit::Sawyered < Module
   def resource(obj)
     case obj
     when Hash
-      Fbe::FakeOctokit::Answer.new(Sawyer::Agent.new('https://api.github.com'), obj)
+      agent = Sawyer::Agent.new(
+        'https://api.github.com',
+        links_parser: Sawyer::LinkParsers::Simple.new,
+        faraday: Faraday.new { |http| http.adapter(:test) }
+      )
+      Fbe::FakeOctokit::Answer.new(agent, obj)
     when Array
       obj.map { |o| resource(o) }
     else
