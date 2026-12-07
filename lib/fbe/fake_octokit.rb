@@ -3,6 +3,7 @@
 # SPDX-FileCopyrightText: Copyright (c) 2024-2026 Zerocracy
 # SPDX-License-Identifier: MIT
 
+require 'base64'
 require 'time'
 require 'zlib'
 
@@ -405,7 +406,8 @@ class Fbe::FakeOctokit # rubocop:disable Metrics/ClassLength
     n = tail.nil? ? nil : Integer(tail, 10)
     {
       id: n || name_to_number(url),
-      node_id: 'RE_kwDOL6GCO84J7Cen',
+      url:,
+      node_id: Base64.strict_encode64("Release:#{url.to_s.downcase}"),
       tag_name: "0.19.#{n || 0}",
       target_commitish: 'master',
       name: 'just a fake name',

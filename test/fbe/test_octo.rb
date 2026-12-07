@@ -1482,6 +1482,21 @@ class TestOcto < Fbe::Test
     assert_equal('0.19.0', rel[:tag_name])
   end
 
+  def test_fake_release_resources_can_be_fetched_and_distinguished
+    o = Fbe.octo(loog: Loog::NULL, global: {}, options: Judges::Options.new({ 'testing' => true }))
+    releases = o.releases('foo/bar')
+    refute_equal(releases.first[:node_id], releases.last[:node_id])
+    refute_equal(releases.first[:node_id], o.releases('foo/baz').first[:node_id])
+    assert_equal(releases.first[:node_id], o.releases('Foo/Bar').first[:node_id])
+    releases.each do |release|
+      assert_equal("https://api.github.com/repos/foo/bar/releases/#{release[:id]}", release[:url])
+      fetched = o.release(release[:url])
+      assert_equal(release[:id], fetched[:id])
+      assert_equal(release[:node_id], fetched[:node_id])
+      assert_equal(release[:tag_name], fetched[:tag_name])
+    end
+  end
+
   def test_fake_milestones
     o = Fbe.octo(loog: Loog::NULL, global: {}, options: Judges::Options.new({ 'testing' => true }))
     list = o.list_milestones('yegor256/test', state: 'all')
