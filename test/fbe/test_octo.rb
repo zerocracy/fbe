@@ -1520,6 +1520,17 @@ class TestOcto < Fbe::Test
     assert_equal('CHANGES_REQUESTED', reviews[0][:state])
   end
 
+  def test_samples_reviews_inside_their_pull
+    octo = Fbe.octo(loog: Loog::NULL, global: {}, options: Judges::Options.new({ 'testing' => true }))
+    [100, 95, 29, 172].each do |number|
+      pull = octo.pull_request('foo/bar', number)
+      dates = octo.pull_request_reviews('foo/bar', number).map { |review| review[:submitted_at] }
+      assert_operator(dates.min, :>=, pull[:created_at], "negative review latency for pull ##{number}")
+      assert_equal(dates.sort, dates)
+      assert_operator(dates.last, :<=, pull[:merged_at]) if pull[:merged_at]
+    end
+  end
+
   def test_fake_pull_request_matches_the_list
     o = Fbe.octo(loog: Loog::NULL, global: {}, options: Judges::Options.new({ 'testing' => true }))
     o.pull_requests('yegor256/test').each do |listed|

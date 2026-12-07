@@ -603,6 +603,7 @@ class Fbe::FakeOctokit # rubocop:disable Metrics/ClassLength
         state: 'closed',
         locked: false,
         title: '#999 new feature',
+        created_at: Time.utc(2024, 8, 20, 15, 35, 30),
         user: {
           login: 'test',
           id: 88_084_038,
@@ -721,25 +722,26 @@ class Fbe::FakeOctokit # rubocop:disable Metrics/ClassLength
     ]
   end
 
-  def pull_request_reviews(_repo, _number)
+  def pull_request_reviews(repo, number)
+    created = pull_request(repo, number)[:created_at]
     [
-      {
-        id: 22_449_327,
-        user: { login: 'yegor256', id: 526_301, type: 'User' },
-        body: 'Some text 2',
-        state: 'CHANGES_REQUESTED',
-        author_association: 'CONTRIBUTOR',
-        submitted_at: Time.parse('2024-08-22 10:00:00 UTC'),
-        commit_id: 'b15c2893f1b5453'
-      },
       {
         id: 22_449_326,
         user: { login: 'yegor256', id: 526_301, type: 'User' },
         body: 'Some text 1',
         state: 'CHANGES_REQUESTED',
         author_association: 'CONTRIBUTOR',
-        submitted_at: Time.parse('2024-08-21 22:00:00 UTC'),
+        submitted_at: created + 60,
         commit_id: 'a15c2893f1b5453'
+      },
+      {
+        id: 22_449_327,
+        user: { login: 'yegor256', id: 526_301, type: 'User' },
+        body: 'Some text 2',
+        state: 'CHANGES_REQUESTED',
+        author_association: 'CONTRIBUTOR',
+        submitted_at: created + 120,
+        commit_id: 'b15c2893f1b5453'
       }
     ]
   end
