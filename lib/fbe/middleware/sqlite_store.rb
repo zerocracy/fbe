@@ -221,9 +221,9 @@ class Fbe::Middleware::SqliteStore
     SQLite3::Database.new(@path).tap do |d| # rubocop:disable Metrics/BlockLength
       d.transaction do |t|
         t.execute('CREATE TABLE IF NOT EXISTS cache(key TEXT UNIQUE NOT NULL, value TEXT);')
-        t.execute('CREATE INDEX IF NOT EXISTS cache_key_idx ON cache(key);')
         t.execute('CREATE TABLE IF NOT EXISTS meta(key TEXT UNIQUE NOT NULL, value TEXT);')
-        t.execute('CREATE INDEX IF NOT EXISTS meta_key_idx ON meta(key);')
+        t.execute('DROP INDEX IF EXISTS cache_key_idx;')
+        t.execute('DROP INDEX IF EXISTS meta_key_idx;')
         t.execute("INSERT INTO meta(key, value) VALUES('version', ?) ON CONFLICT(key) DO NOTHING;", [@version])
       end
       if d.execute("SELECT 1 FROM pragma_table_info('cache') WHERE name = 'touched_at';").dig(0, 0) != 1
@@ -238,7 +238,6 @@ class Fbe::Middleware::SqliteStore
           SQL
           t.execute('INSERT INTO cache SELECT * FROM cache_old;')
           t.execute('DROP TABLE cache_old;')
-          t.execute('CREATE INDEX IF NOT EXISTS cache_key_idx ON cache(key);')
           t.execute('CREATE INDEX IF NOT EXISTS cache_touched_at_idx ON cache(touched_at);')
         end
         d.execute('VACUUM;')
@@ -255,7 +254,6 @@ class Fbe::Middleware::SqliteStore
           SQL
           t.execute('INSERT INTO cache SELECT * FROM cache_old;')
           t.execute('DROP TABLE cache_old;')
-          t.execute('CREATE INDEX IF NOT EXISTS cache_key_idx ON cache(key);')
           t.execute('CREATE INDEX IF NOT EXISTS cache_touched_at_idx ON cache(touched_at);')
           t.execute('CREATE INDEX IF NOT EXISTS cache_created_at_idx ON cache(created_at);')
         end

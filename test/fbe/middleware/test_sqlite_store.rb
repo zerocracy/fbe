@@ -180,6 +180,7 @@ class SqliteStoreTest < Fbe::Test
   end
 
   def test_shrink_cache_if_too_large # rubocop:disable Minitest/MultipleAssertions
+    limit = 6 * 1024 * 1024
     with_tmpfile('large.db') do |f|
       Fbe::Middleware::SqliteStore.new(f, '0.0.1', loog: fake_loog).then do |store|
         store.write('a', 'aa')
@@ -197,12 +198,12 @@ class SqliteStoreTest < Fbe::Test
           end
         end
       end
-      assert_operator(File.size(f), :>, 10 * 1024 * 1024)
-      Fbe::Middleware::SqliteStore.new(f, '0.0.1', loog: fake_loog).then do |store|
+      assert_operator(File.size(f), :>, limit)
+      Fbe::Middleware::SqliteStore.new(f, '0.0.1', loog: fake_loog, maxsize: limit).then do |store|
         assert_equal('aa', store.read('a'))
         assert_nil(store.read('b'))
         assert_equal('cc', store.read('c'))
-        assert_operator(File.size(f), :<=, 10 * 1024 * 1024)
+        assert_operator(File.size(f), :<=, limit)
       end
     end
   end
@@ -276,6 +277,33 @@ class SqliteStoreTest < Fbe::Test
         assert_nil(store.read('poisoned'))
         assert_predicate(store.all.count, :zero?)
       end
+    end
+  end
+
+  def test_keeps_entries_that_fit_without_duplicate_indexes
+    with_tmpfile do |path|
+      keys = Array.new(100) { |n| "https://api.github.com/repos/example/project/issues/#{n}" }
+      store = Fbe::Middleware::SqliteStore.new(path, 'v1')
+      keys.each { |key| store.write(key, 'cached') }
+      store.close
+      limit = nil
+      SQLite3::Database.new(path) do |db|
+        db.execute('CREATE INDEX IF NOT EXISTS cache_key_idx ON cache(key)')
+        db.execute('CREATE INDEX IF NOT EXISTS meta_key_idx ON meta(key)')
+        db.execute('BEGIN')
+        db.execute('DROP INDEX cache_key_idx')
+        db.execute('DROP INDEX meta_key_idx')
+        pages = db.get_first_value('PRAGMA page_count') - db.get_first_value('PRAGMA freelist_count')
+        limit = pages * db.get_first_value('PRAGMA page_size')
+        db.execute('ROLLBACK')
+      end
+      store = Fbe::Middleware::SqliteStore.new(path, 'v1', maxsize: limit)
+      assert_equal(keys.size, store.all.size, 'fitting entries should survive opening an older cache')
+      store.write(keys.first, 'updated')
+      assert_equal('updated', store.read(keys.first))
+      assert_equal(keys.size, store.all.size)
+    ensure
+      store&.close
     end
   end
 
