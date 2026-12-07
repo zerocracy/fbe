@@ -11,6 +11,15 @@ require_relative '../test__helper'
 
 # Test.
 class TestOver < Fbe::Test
+  def test_expired_deadlines_do_not_request_github_quota
+    now = Time.now
+    options = Judges::Options.new({ 'testing' => true, 'lifetime' => 60, 'timeout' => 60 })
+    Fbe.stub(:octo, ->(**) { flunk('An expired deadline must stop before GitHub is contacted') }) do
+      assert(Fbe.over?(global: {}, options:, loog: Loog::NULL, epoch: now - 120, kickoff: now))
+      assert(Fbe.over?(global: {}, options:, loog: Loog::NULL, epoch: now, kickoff: now - 120))
+    end
+  end
+
   def test_simple
     refute(Fbe.over?(global: {}, options: Judges::Options.new({ 'testing' => true }), loog: Loog::NULL))
   end
