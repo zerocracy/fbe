@@ -1472,6 +1472,15 @@ class TestOcto < Fbe::Test
     assert_equal('foo/bar', r['full_name'])
   end
 
+  def test_fake_resources_keep_the_agent_of_their_client
+    first = Fbe::FakeOctokit.new
+    second = Fbe::FakeOctokit.new
+    events = first.repository_events('foo/bar')
+    assert_same(events.first._agent, events.last._agent)
+    assert_same(events.first._agent, first.repository('foo/bar')._agent)
+    refute_same(events.first._agent, second.repository('foo/bar')._agent)
+  end
+
   def test_fake_releases
     o = Fbe.octo(loog: Loog::NULL, global: {}, options: Judges::Options.new({ 'testing' => true }))
     list = o.releases('yegor256/test')
