@@ -25,6 +25,46 @@ class TestUnmaskRepos < Fbe::Test
     refute_includes(list, 'zerocracy/datum')
   end
 
+  def test_filters_listed_repos_without_fetching_details
+    WebMock.disable_net_connect!
+    stub_request(:get, 'https://api.github.com/rate_limit').to_return(
+      body: '{}', headers: { 'X-RateLimit-Remaining' => '222' }
+    )
+    listing = [
+      { full_name: 'foo/active', archived: false },
+      { full_name: 'foo/archived', archived: true },
+      { full_name: 'foo/excluded', archived: false }
+    ].to_json
+    [200, 404].each do |status|
+      stub_request(:get, 'https://api.github.com/orgs/foo/repos?per_page=100&type=all').to_return(
+        status:, body: listing, headers: { 'Content-Type' => 'application/json' }
+      )
+      stub_request(:get, 'https://api.github.com/users/foo/repos?per_page=100').to_return(
+        body: listing, headers: { 'Content-Type' => 'application/json' }
+      )
+      options = Judges::Options.new({ 'repositories' => 'Foo/Active,Foo/Archived,foo/*,-foo/excluded' })
+      assert_equal(['Foo/Active'], Fbe.unmask_repos(options:, global: {}, loog: Loog::NULL))
+      assert_not_requested(:get, %r{https://api.github.com/repos/})
+    end
+  end
+
+  def test_filters_exact_repos_by_fetching_details
+    WebMock.disable_net_connect!
+    stub_request(:get, 'https://api.github.com/rate_limit').to_return(
+      body: '{}', headers: { 'X-RateLimit-Remaining' => '222' }
+    )
+    active = stub_request(:get, 'https://api.github.com/repos/foo/active').to_return(
+      body: '{"archived":false}', headers: { 'Content-Type' => 'application/json' }
+    )
+    archived = stub_request(:get, 'https://api.github.com/repos/foo/archived').to_return(
+      body: '{"archived":true}', headers: { 'Content-Type' => 'application/json' }
+    )
+    options = Judges::Options.new({ 'repositories' => 'foo/active,foo/archived' })
+    assert_equal(['foo/active'], Fbe.unmask_repos(options:, global: {}, loog: Loog::NULL))
+    assert_requested(active, times: 1)
+    assert_requested(archived, times: 1)
+  end
+
   def test_iterates_them
     opts = Judges::Options.new({ 'testing' => true, 'repositories' => 'yegor256/tacit,zerocracy/*' })
     list = []
