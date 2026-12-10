@@ -33,38 +33,73 @@ require_relative 'overwrite'
 #     f.issues_found = count_issues
 #     # PMP might have: hours_between_checks=6
 #   end
-def Fbe.repeatedly(area, p_every_hours, fb: Fbe.fb, judge: $judge, loog: $loog, &)
+def Fbe.repeatedly(area, p_every_hours, fb: Fbe.fb, judge: $judge, loog: $loog, &) # rubocop:disable Metrics/AbcSize, Metrics/CyclomaticComplexity, Metrics/PerceivedComplexity
   raise(Fbe::Error, 'The area is nil') if area.nil?
   raise(Fbe::Error, 'The p_every_hours is nil') if p_every_hours.nil?
   raise(Fbe::Error, 'The fb is nil') if fb.nil?
   raise(Fbe::Error, 'The $judge is not set') if judge.nil?
   raise(Fbe::Error, 'The $loog is not set') if loog.nil?
   raise(Fbe::Error, 'A block is required by repeatedly') unless block_given?
-  pmp = fb.query("(and (eq what 'pmp') (eq area '#{area.gsub("'", "\\\\'")}') (exists #{p_every_hours}))").each.first
-  hours = pmp.nil? ? 24 : pmp[p_every_hours].first
-  marker = "(and (eq what 'repeatedly') (eq judge '#{judge.gsub("'", "\\\\'")}'))"
-  recent = fb.query(
-    "(and
-      #{marker}
-      (gt when (minus (to_time (env 'TODAY' '#{Time.now.utc.iso8601}')) '#{hours} hours')))"
+  pmp = fb.query(
+    Factbase::Term.new(
+      :and,
+      [
+        Factbase::Term.new(:eq, [:what, 'pmp']),
+        Factbase::Term.new(:eq, [:area, area]),
+        Factbase::Term.new(:exists, [p_every_hours.to_sym])
+      ]
+    )
   ).each.first
+  hours = pmp.nil? ? 24 : pmp[p_every_hours].first
+  marker = Factbase::Term.new(
+    :and,
+    [
+      Factbase::Term.new(:eq, [:what, 'repeatedly']),
+      Factbase::Term.new(:eq, [:judge, judge])
+    ]
+  )
+  cutoff = Factbase::Term.new(
+    :minus,
+    [
+      Factbase::Term.new(:to_time, [Factbase::Term.new(:env, ['TODAY', Time.now.utc.iso8601])]),
+      "#{hours} hours"
+    ]
+  )
+  recent = fb.query(Factbase::Term.new(:and, [marker, Factbase::Term.new(:gt, [:when, cutoff])])).each.first
   if recent
     loog.info("#{judge} was executed #{recent.when.ago} ago, skipping now (we run it every #{hours} hours)")
     return
   end
   f = fb.query(marker).each.first
-  if f.nil?
-    f = fb.insert
-    f.what = 'repeatedly'
-    f.judge = judge
-  end
+  draft =
+    if f.nil?
+      n = Factbase.new.insert
+      n.what = 'repeatedly'
+      n.judge = judge
+      n
+    else
+      f
+    end
   attrs = {}
   yield(
-    others(fact: f, map: attrs) do |k, *rest|
+    others(fact: draft, map: attrs) do |k, *rest|
       next @fact.public_send(k, *rest) unless k.end_with?('=')
       (@map[k[0..-2]] ||= []) << rest.first
     end
   )
-  Fbe.overwrite(f, attrs.merge('when' => Time.now), fb:)
+  if f.nil?
+    fb.txn do |fbt|
+      n = fbt.insert
+      n.what = 'repeatedly'
+      n.judge = judge
+      attrs.merge('when' => Time.now).each do |k, vv|
+        (vv.is_a?(Array) ? vv : [vv]).each do |v|
+          n.public_send(:"#{k}=", v)
+        end
+      end
+    end
+  else
+    Fbe.overwrite(f, attrs.merge('when' => Time.now), fb:)
+  end
   nil
 end

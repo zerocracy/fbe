@@ -227,4 +227,41 @@ class TestRepeatedly < Fbe::Test
     end
     assert(ran, "the judge stayed idle #{hours + 1} hours later, while the interval is #{hours}, seed is #{seed}")
   end
+
+  def test_leaves_no_orphan_fact_when_first_run_raises
+    fb = Factbase.new
+    assert_raises(RuntimeError) do
+      Fbe.repeatedly('quality', 'every_x_hours', fb:, judge: 'test', loog: Loog::NULL) do |_f|
+        raise(RuntimeError, 'boom')
+      end
+    end
+    assert_equal(0, fb.size)
+    ran = false
+    Fbe.repeatedly('quality', 'every_x_hours', fb:, judge: 'test', loog: Loog::NULL) do |f|
+      f.foo = 7
+      ran = true
+    end
+    assert(ran)
+    assert_equal(1, fb.size)
+  end
+
+  def test_handles_backslashes_and_quotes_in_area_and_judge
+    fb = Fbe.fb(fb: Factbase.new, global: {}, options: Judges::Options.new, loog: Loog::NULL)
+    fb.txn do |fbt|
+      f = fbt.insert
+      f.what = 'pmp'
+      f.area = "it's\\area"
+      f.every_x_hours = 3
+    end
+    Fbe.repeatedly("it's\\area", 'every_x_hours', fb:, judge: "j'\\1", loog: Loog::NULL) do |f|
+      f.foo = 1
+    end
+    ran = false
+    Time.stub(:now, Time.now + (4 * 60 * 60)) do
+      Fbe.repeatedly("it's\\area", 'every_x_hours', fb:, judge: "j'\\1", loog: Loog::NULL) do |_f|
+        ran = true
+      end
+    end
+    assert(ran)
+  end
 end
