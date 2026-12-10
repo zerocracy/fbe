@@ -322,6 +322,18 @@ class TestGitHubGraph < Fbe::Test
     assert_equal(1, result.count)
   end
 
+  def test_fake_conversation_authors_match_selected_fields
+    graph = Fbe.github_graph(options: Judges::Options.new('testing' => true), loog: Loog::NULL, global: {})
+    comments = graph.resolved_conversations('zerocracy', 'baza', 172).first['comments']['nodes']
+    assert_equal([{ 'login' => 'reviewer' }, { 'login' => 'programmer' }], comments.map { |c| c['author'] })
+  end
+
+  def test_fake_conversation_comments_include_pagination
+    graph = Fbe.github_graph(options: Judges::Options.new('testing' => true), loog: Loog::NULL, global: {})
+    comments = graph.resolved_conversations('zerocracy', 'baza', 172).first['comments']
+    assert_equal({ 'endCursor' => nil, 'hasNextPage' => false }, comments['pageInfo'])
+  end
+
   def test_total_issues_and_pulls
     WebMock.disable_net_connect!
     graph = Fbe.github_graph(options: Judges::Options.new('testing' => true), loog: Loog::NULL, global: {})
