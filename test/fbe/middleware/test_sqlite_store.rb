@@ -108,6 +108,26 @@ class SqliteStoreTest < Fbe::Test
     end
   end
 
+  def test_leaves_a_protected_cache_in_place
+    with_tmpfile do |path|
+      store = Fbe::Middleware::SqliteStore.new(path, 'v1')
+      store.write('saved', 'original')
+      store.close
+      original = File.binread(path)
+      File.chmod(0o444, path)
+      skip('This user can still write a read-only file') if File.writable?(path)
+      begin
+        store = Fbe::Middleware::SqliteStore.new(path, 'v1')
+        store.write('another', 'new')
+        assert_equal(original, File.binread(path), 'opening a protected cache must preserve its contents')
+        assert_nil(store.read('another'))
+      ensure
+        store.close
+        File.chmod(0o600, path)
+      end
+    end
+  end
+
   def test_disables_itself_when_the_file_stays_unusable
     with_tmpfile do |f|
       store = Fbe::Middleware::SqliteStore.new(f, '0.0.0', loog: fake_loog)

@@ -205,6 +205,10 @@ class Fbe::Middleware::SqliteStore
     @loog.warn("SQLite cache at #{@path} is locked (#{e.message}), not using it in this run")
     @disabled = true
     nil
+  rescue SQLite3::ReadOnlyException, SQLite3::CantOpenException => e
+    @loog.warn("SQLite cache at #{@path} is inaccessible (#{e.message}), not using it in this run")
+    @disabled = true
+    nil
   rescue SQLite3::Exception => e
     @loog.warn("SQLite cache at #{@path} is unusable (#{e.message}), discarding it and starting fresh")
     FileUtils.rm_f(@path)
