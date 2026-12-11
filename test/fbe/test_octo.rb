@@ -1681,6 +1681,24 @@ class TestOcto < Fbe::Test
     assert_equal(123, commits[0][:stats][:total])
   end
 
+  def test_fake_commit_associations
+    client = Fbe.octo(loog: Loog::NULL, global: {}, options: Judges::Options.new({ 'testing' => true }))
+    repo = 'yegor256/test'
+    direct = client.commits(repo).first[:sha]
+    assert_empty(client.commit_pulls(repo, direct))
+    event = client.repository_events(repo).find { |item| item[:type] == 'PushEvent' }
+    assert_equal([42], client.commit_pulls(repo, event.dig(:payload, :head)).map(&:number))
+    [42, 95, 100, 172].each do |number|
+      pull = client.pull_request(repo, number)
+      assert_equal([number], client.commit_pulls(repo, pull.dig(:head, :sha)).map(&:number))
+    end
+    merged = client.pull_request(repo, 100)
+    assert_equal([100], client.commit_pulls(repo, merged[:merge_commit_sha]).map(&:number))
+    open = client.pull_request(repo, 95)
+    assert_empty(client.commit_pulls(repo, open[:merge_commit_sha]))
+    assert_empty(client.commit_pulls(repo, open.dig(:base, :sha)))
+  end
+
   def test_fake_commits
     o = Fbe.octo(loog: Loog::NULL, global: {}, options: Judges::Options.new({ 'testing' => true }))
     commits = o.commits('yegor256/test', per_page: 1)
