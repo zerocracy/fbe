@@ -93,8 +93,9 @@ class Fbe::Middleware::SqliteStore
     begin
       JSON.parse(Zlib::Inflate.inflate(value))
     rescue Zlib::Error, JSON::ParserError, TypeError => e
-      @loog.info("Failed to decode cached value for key: #{key}, error: #{e.message}, the key will be deleted")
-      delete(key)
+      @loog.info("Failed to decode cached value for key: #{key}, error: #{e.message}, discarding the broken value")
+      perform { |t| t.execute('DELETE FROM cache WHERE key = ? AND value = ?;', [key, value]) }
+      nil
     end
   end
 
