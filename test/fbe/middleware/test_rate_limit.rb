@@ -15,6 +15,19 @@ require_relative '../../test__helper'
 # Copyright:: Copyright (c) 2024-2026 Zerocracy
 # License:: MIT
 class RateLimitTest < Fbe::Test
+  def test_preserves_methods_on_the_quota_url
+    url = 'https://api.github.com/rate_limit'
+    stub_request(:get, url)
+      .to_return(body: '{"rate":{"remaining":42}}', headers: { 'Content-Type' => 'application/json' })
+    stub_request(:head, url).to_return(headers: { 'X-Probe' => 'present' })
+    stub_request(:post, url).to_return(status: 405)
+    connection = create_connection
+    connection.get('/rate_limit')
+    assert_equal('present', connection.head('/rate_limit').headers['X-Probe'])
+    assert_equal(405, connection.post('/rate_limit').status)
+    assert_equal(42, connection.get('/rate_limit').body.dig('rate', 'remaining'))
+  end
+
   def test_caches_payload_on_first_call
     payload = { 'rate' => { 'limit' => 5000, 'remaining' => 4999, 'reset' => 1_672_531_200 } }
     stub_request(:get, 'https://api.github.com/rate_limit')
