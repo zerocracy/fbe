@@ -131,6 +131,26 @@ class Fbe::Graph # rubocop:disable Metrics/ClassLength
     threads.filter_map { |thread| with_comments(thread) if thread['isResolved'] }
   end
 
+  # Normalize the single-branch and batch arguments before reading commit counts.
+  # @api private
+  def self.branches(owner, name, branch, repos)
+    single = [owner, name, branch]
+    if repos.nil?
+      raise(Fbe::Error, 'Need owner, name and branch or repos') if single.all?(&:nil?)
+      raise(Fbe::Error, 'Owner, name and branch is required') if single.any?(&:nil?)
+      return [single]
+    end
+    raise(Fbe::Error, 'Need only owner, name and branch or repos') unless single.all?(&:nil?)
+    raise(Fbe::Error, 'Repos must be an Array') unless repos.is_a?(Array)
+    raise(Fbe::Error, 'Repos list cannot be empty') if repos.empty?
+    repos.each_with_index do |row, index|
+      unless row.is_a?(Array) && row.size == 3 && row.none?(&:nil?)
+        raise(Fbe::Error, "Repository at index #{index} must specify owner, name and branch")
+      end
+    end
+    repos
+  end
+
   # Gets the total number of commits in a branch.
   #
   # @param [String] owner The repository owner (username or organization)
@@ -152,16 +172,10 @@ class Fbe::Graph # rubocop:disable Metrics/ClassLength
   #   puts result #=>
   #   [{"owner"=>"zerocracy", "name"=>"fbe", "branch"=>"master", "total_commits"=>754},
   #    {"owner"=>"zerocracy", "name"=>"judges-action", "branch"=>"master", "total_commits"=>2251}]
-  def total_commits(owner = nil, name = nil, branch = nil, repos: nil) # rubocop:disable Metrics/AbcSize, Metrics/CyclomaticComplexity, Metrics/PerceivedComplexity
-    raise(Fbe::Error, 'Need owner, name and branch or repos') if owner.nil? && name.nil? && branch.nil? && repos.nil?
-    raise(Fbe::Error, 'Owner, name and branch is required') if (owner.nil? || name.nil? || branch.nil?) && repos.nil?
-    raise(Fbe::Error, 'Repos list cannot be empty') if owner.nil? && name.nil? && branch.nil? && repos&.empty?
-    if (!owner.nil? || !name.nil? || !branch.nil?) && !repos.nil?
-      raise(Fbe::Error, 'Need only owner, name and branch or repos')
-    end
-    repos ||= [[owner, name, branch]]
+  def total_commits(owner = nil, name = nil, branch = nil, repos: nil)
+    refs = Fbe::Graph.branches(owner, name, branch, repos)
     requests =
-      repos.each_with_index.map do |(owner, name, branch), i|
+      refs.each_with_index.map do |(owner, name, branch), i|
         <<~GRAPHQL
           repo_#{i}: repository(owner: #{literal(owner)}, name: #{literal(name)}) {
             ref(qualifiedName: #{literal(branch)}) {
@@ -176,7 +190,7 @@ class Fbe::Graph # rubocop:disable Metrics/ClassLength
           }
         GRAPHQL
       end
-    if owner && name && branch
+    if repos.nil?
       result = query("{\n#{requests.join("\n")}\n}")
       ref = result.repo_0&.ref
       raise(Fbe::Error, "Repository '#{owner}/#{name}' or branch '#{branch}' not found") unless ref&.target&.history
@@ -184,7 +198,7 @@ class Fbe::Graph # rubocop:disable Metrics/ClassLength
     else
       data = query_with_partial_data("{\n#{requests.join("\n")}\n}")
       failed = data.errors.messages
-      repos.each_with_index.filter_map do |(owner, name, branch), i|
+      refs.each_with_index.filter_map do |(owner, name, branch), i|
         next if failed["repo_#{i}"]&.any?
         ref = data.public_send(:"repo_#{i}")&.ref
         next unless ref&.target&.history
@@ -806,17 +820,12 @@ class Fbe::Graph # rubocop:disable Metrics/ClassLength
     # @param [String] branch Branch name
     # @param [Array<Array<String, String, String>>] repos List of owner, name, branch
     # @return [Integer, Array<Hash>] Returns 1484 for single repo or array of hashes
-    def total_commits(owner = nil, name = nil, branch = nil, repos: nil) # rubocop:disable Metrics/CyclomaticComplexity, Metrics/PerceivedComplexity
-      raise(Fbe::Error, 'Need owner, name and branch or repos') if owner.nil? && name.nil? && branch.nil? && repos.nil?
-      raise(Fbe::Error, 'Owner, name and branch is required') if (owner.nil? || name.nil? || branch.nil?) && repos.nil?
-      raise(Fbe::Error, 'Repos list cannot be empty') if owner.nil? && name.nil? && branch.nil? && repos&.empty?
-      if (!owner.nil? || !name.nil? || !branch.nil?) && !repos.nil?
-        raise(Fbe::Error, 'Need only owner, name and branch or repos')
-      end
-      if owner && name && branch
+    def total_commits(owner = nil, name = nil, branch = nil, repos: nil)
+      refs = Fbe::Graph.branches(owner, name, branch, repos)
+      if repos.nil?
         1484
       else
-        repos.each_with_index.map do |(owner, name, branch), _i|
+        refs.map do |owner, name, branch|
           {
             'owner' => owner,
             'name' => name,

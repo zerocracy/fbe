@@ -466,6 +466,18 @@ class TestGitHubGraph < Fbe::Test
   end
 
   # rubocop:disable Naming/VariableNumber, Elegant/GoodVariableName
+  def test_commit_counts_reject_incomplete_batch_entries_before_fetching
+    real = Fbe::Graph.new(token: 'test')
+    real.define_singleton_method(:query_with_partial_data) { |_query| raise(RuntimeError, 'Unexpected query') }
+    invalid = [%w[owner name], ['owner', 'name', nil], %w[owner name main extra]]
+    [real, Fbe::Graph::Fake.new].each do |graph|
+      invalid.each do |row|
+        err = assert_raises(Fbe::Error) { graph.total_commits(repos: [%w[ok repo main], row]) }
+        assert_includes(err.message, 'index 1')
+      end
+    end
+  end
+
   def test_real_total_commits
     WebMock.disable_net_connect!
     graph = Fbe::Graph.new(token: 'test')
