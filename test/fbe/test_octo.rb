@@ -1750,9 +1750,11 @@ class TestOcto < Fbe::Test
   def test_fake_repository_events_order_dont_depend_on_repo
     seed = Random.new_seed
     rand = Random.new(seed)
-    one = Fbe::FakeOctokit.new.repository_events("a/#{rand.rand(1_000_000)}", {}).map { _1[:id] }
-    two = Fbe::FakeOctokit.new.repository_events("ы/#{'д' * rand.rand(1..50)}", {}).map { _1[:id] }
-    assert_equal(one, two, "events of two repos come in different order (seed: #{seed})")
+    one = Fbe::FakeOctokit.new.repository_events("a/#{rand.rand(1_000_000)}", {})
+    two = Fbe::FakeOctokit.new.repository_events("ы/#{'д' * rand.rand(1..50)}", {})
+    shape = ->(events) { events.map { |event| [event[:type], event[:payload][:action]] } }
+    assert_equal(shape.call(one), shape.call(two), "event order differs by repository (seed: #{seed})")
+    assert_empty(one.map { _1[:id] } & two.map { _1[:id] }, "two repositories share an event ID (seed: #{seed})")
   end
 
   def test_fake_repository_events_keep_order_between_calls
