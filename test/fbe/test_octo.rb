@@ -14,6 +14,18 @@ require_relative '../test__helper'
 # Copyright:: Copyright (c) 2024-2026 Zerocracy
 # License:: MIT
 class TestOcto < Fbe::Test
+  def test_fake_release_retains_publication_time
+    client = Fbe::FakeOctokit.new
+    now = Time.utc(2026, 1, 1)
+    client.stub(:random_time, -> { now += 1 }) do
+      first, second = client.releases('yegor256/test')
+      detail = client.release("https://api.github.com/repos/yegor256/test/releases/#{first[:id]}")
+      assert_equal(first[:created_at], detail[:created_at])
+      assert_equal(first[:published_at], detail[:published_at])
+      refute_equal(first[:published_at], second[:published_at])
+    end
+  end
+
   def test_fake_repository_gives_each_owner_its_id
     o = Fbe::FakeOctokit.new
     assert_equal(24_234_201, o.repository('zerocracy/fbe')[:owner][:id], 'zerocracy has its own id')
