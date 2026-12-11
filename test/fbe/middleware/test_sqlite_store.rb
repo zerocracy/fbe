@@ -82,6 +82,15 @@ class SqliteStoreTest < Fbe::Test
     end
   end
 
+  def test_opens_a_cache_smaller_than_an_empty_database
+    with_tmpfile('tiny.db') do |f|
+      Fbe::Middleware::SqliteStore.new(f, '0.0.1', loog: fake_loog, maxsize: 1).write('k', 'v')
+      loog = Loog::Buffer.new
+      Fbe::Middleware::SqliteStore.new(f, '0.0.1', loog:, maxsize: 1).read('k')
+      assert_includes(loog.to_s, 'nothing left to delete', loog.to_s)
+    end
+  end
+
   def test_not_db_file
     with_tmpfile do |f|
       File.binwrite(f, Array.new(20) { rand(0..255) }.pack('C*'))
@@ -368,6 +377,24 @@ class SqliteStoreTest < Fbe::Test
           assert_equal('value3', s.read('test3'))
           assert_equal('value4', s.read('test4'))
         end
+      end
+    end
+  end
+
+  def test_keeps_a_key_written_again_before_its_ttl_expired
+    with_tmpfile('c.db') do |f|
+      now = Time.now
+      Time.stub(:now, now) do
+        Fbe::Middleware::SqliteStore.new(f, '0.0.1', loog: fake_loog, ttl: 24).write('test1', 'value1')
+      end
+      Time.stub(:now, now + (20 * 60 * 60)) do
+        Fbe::Middleware::SqliteStore.new(f, '0.0.1', loog: fake_loog, ttl: 24).write('test1', 'value2')
+      end
+      Time.stub(:now, now + (30 * 60 * 60)) do
+        assert_equal(
+          'value2', Fbe::Middleware::SqliteStore.new(f, '0.0.1', loog: fake_loog, ttl: 24).read('test1'),
+          'a key written again is dropped by the age of its first write'
+        )
       end
     end
   end
