@@ -1699,9 +1699,11 @@ class Fbe::FakeOctokit # rubocop:disable Metrics/ClassLength
         }
       ]
     }
-    return result unless first.is_a?(String) && !first.empty? && first == last
+    return result unless first.is_a?(String) && last.is_a?(String) && !first.empty?
+    sha = first.match?(/\A[[:xdigit:]]{40}\z/)
+    return result unless first == last || (sha && first.casecmp?(last))
     base = result.fetch(:base_commit)
-    base[:sha] = first.downcase if first.match?(/\A[[:xdigit:]]{40}\z/)
+    base[:sha] = first.downcase if sha
     result.merge(
       merge_base_commit: base, status: 'identical', ahead_by: 0, behind_by: 0, total_commits: 0,
       commits: [], files: []

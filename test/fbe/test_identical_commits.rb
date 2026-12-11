@@ -18,6 +18,10 @@ class TestIdenticalCommits < Fbe::Test
     assert_equal([0, 0, 0], [comparison.ahead_by, comparison.behind_by, comparison.total_commits])
     assert_empty(comparison.commits)
     assert_empty(comparison.files)
+    uppercase = client.compare('zerocracy/fbe', sha.upcase, sha)
+    assert_equal('identical', uppercase.status)
+    assert_equal(sha, uppercase.base_commit.sha)
+    assert_equal(sha, uppercase.merge_base_commit.sha)
   end
 
   def test_distinguishes_release_tags
@@ -30,5 +34,6 @@ class TestIdenticalCommits < Fbe::Test
     assert_equal('diverged', changed.status)
     assert_equal(1, changed.total_commits)
     refute_empty(changed.files)
+    assert_equal('diverged', client.compare('zerocracy/fbe', 'v1.0', 'V1.0').status)
   end
 end
