@@ -271,7 +271,7 @@ class TestGitHubGraph < Fbe::Test
         answer
       end
     g.stub(:query, catcher) { g.total_commits('foo', 'bar', 'feature/"quoted"') }
-    assert_includes(seen, 'qualifiedName: "feature/\"quoted\""')
+    assert_includes(seen, 'qualifiedName: "refs/heads/feature/\"quoted\""')
   end
 
   def test_does_not_count_unresolved_conversations
@@ -528,6 +528,20 @@ class TestGitHubGraph < Fbe::Test
     assert_equal(2, result.size)
     assert_equal(10, result[0]['total_commits'])
     assert_equal(20, result[1]['total_commits'])
+  end
+
+  def test_commit_counts_resolve_branch_names_as_heads
+    graph = Fbe::Graph.new(token: 'test')
+    answer = stub_batch_data({ repo_0: stub_repo_entry(190) })
+    absent = stub_batch_data({ repo_0: nil })
+    finder = ->(qry) { qry.include?('qualifiedName: "refs/heads/v4.2.2"') ? absent : answer }
+    graph.stub(:query, finder) do
+      assert_raises(Fbe::Error) { graph.total_commits('actions', 'checkout', 'v4.2.2') }
+      assert_equal(190, graph.total_commits('actions', 'checkout', 'refs/tags/v4.2.2'))
+    end
+    graph.stub(:query_with_partial_data, finder) do
+      assert_empty(graph.total_commits(repos: [%w[actions checkout v4.2.2]]))
+    end
   end
 
   def test_total_commits_with_repos_array_skips_a_repo_with_a_batch_error
