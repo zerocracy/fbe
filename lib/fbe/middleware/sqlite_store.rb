@@ -246,7 +246,7 @@ class Fbe::Middleware::SqliteStore
       if d.execute("SELECT 1 FROM pragma_table_info('cache') WHERE name = 'created_at';").dig(0, 0) != 1
         d.transaction do |t|
           t.execute('ALTER TABLE cache ADD COLUMN created_at TEXT;')
-          t.execute('UPDATE cache set created_at = ?;', [Time.now.utc.iso8601])
+          t.execute('UPDATE cache SET created_at = touched_at;')
           t.execute('ALTER TABLE cache RENAME TO cache_old;')
           t.execute(<<~SQL)
             CREATE TABLE IF NOT EXISTS cache(
