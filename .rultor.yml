@@ -13,10 +13,10 @@ release:
   pre: false
   script: |-
     [[ "${tag}" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || exit -1
-    bundle exec rake
     rm -rf *.gem
     sed -i "s/0\.0\.0/${tag}/g" lib/fbe.rb
-    git add lib/fbe.rb
+    bundle exec rake
+    git add lib/fbe.rb Gemfile.lock
     git commit -m "version set to ${tag}"
     gem build fbe.gemspec
     chmod 0600 ../rubygems.yml
