@@ -66,6 +66,25 @@ class LoggingFormatterTest < Fbe::Test
     end
   end
 
+  def test_forbidden_media_with_json_suffix
+    log_it(
+      status: 403, response_body: '{"message":"unavailable"}',
+      response_headers: { 'content-type' => 'Application/Vnd.GitHub+Json; charset=utf-8' }
+    ) do |loog|
+      assert_includes(loog.to_s, '-> 403 / unavailable')
+      refute_includes(loog.to_s, 'HTTP/1.1 403')
+    end
+  end
+
+  def test_forbidden_media_with_similar_name
+    log_it(
+      status: 403, response_body: '{"message":"unavailable"}',
+      response_headers: { 'content-type' => 'application/jsonp' }
+    ) do |loog|
+      assert_includes(loog.to_s, 'HTTP/1.1 403')
+    end
+  end
+
   def test_limit_response_without_content_type_header
     log_it(status: 403, response_body: '', response_headers: {}) do |loog|
       str = loog.to_s
