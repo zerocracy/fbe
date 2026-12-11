@@ -14,6 +14,20 @@ require_relative '../test__helper'
 # Copyright:: Copyright (c) 2024-2026 Zerocracy
 # License:: MIT
 class TestOcto < Fbe::Test
+  def test_counts_urls_before_shortening_the_query_in_the_trace
+    loog = Loog::Buffer.new
+    stub_request(:get, 'https://api.github.com/rate_limit')
+      .to_return(body: '{"rate":{"remaining":222}}', headers: { 'X-RateLimit-Remaining' => '222' })
+    client = Fbe.octo(loog:, global: {}, options: Judges::Options.new)
+    %w[a b].each do |middle|
+      url = "https://api.github.com/test?q=#{'v' * 60}#{middle}#{'w' * 60}"
+      stub_request(:get, url).to_return(body: '{}', headers: { 'Content-Type' => 'application/json' })
+      client.get(url)
+    end
+    client.print_trace!(all: true)
+    assert_includes(loog.to_s, '3 URLs vs 3 requests')
+  end
+
   def test_fake_repository_gives_each_owner_its_id
     o = Fbe::FakeOctokit.new
     assert_equal(24_234_201, o.repository('zerocracy/fbe')[:owner][:id], 'zerocracy has its own id')
