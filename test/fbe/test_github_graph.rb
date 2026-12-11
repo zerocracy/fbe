@@ -841,6 +841,29 @@ class TestGitHubGraph < Fbe::Test
     )
   end
 
+  def test_total_issues_created_keeps_only_whole_seconds_inside_the_window
+    graph = Fbe::Graph.new(token: 'test')
+    asked = nil
+    graph.define_singleton_method(:query) do |qry|
+      asked = qry
+      { 'issues' => { 'issueCount' => 1 }, 'pulls' => { 'issueCount' => 2 } }
+    end
+    since = Time.iso8601('2026-12-31T23:59:59.500Z')
+    counts = graph.total_issues_created('foo', 'bar', since, since + 1)
+    assert_equal({ 'issues' => 1, 'pulls' => 2 }, counts)
+    range = 'created:2027-01-01T00:00:00Z..2027-01-01T00:00:00Z'
+    assert_includes(asked, "type:issue #{range}")
+    assert_includes(asked, "type:pr #{range}")
+  end
+
+  def test_total_issues_created_handles_a_window_between_two_whole_seconds
+    graph = Fbe::Graph.new(token: 'test')
+    graph.define_singleton_method(:query) { |_qry| raise(Fbe::Error, 'Unexpected search in an empty window') }
+    since = Time.iso8601('2026-09-17T11:30:10.500Z')
+    till = Time.iso8601('2026-09-17T11:30:10.750Z')
+    assert_equal({ 'issues' => 0, 'pulls' => 0 }, graph.total_issues_created('foo', 'bar', since, till))
+  end
+
   def test_real_total_releases_published
     WebMock.disable_net_connect!
     graph = Fbe::Graph.new(token: 'test')
