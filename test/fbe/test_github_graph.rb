@@ -713,6 +713,25 @@ class TestGitHubGraph < Fbe::Test
     assert_equal(165, result['hoc'])
   end
 
+  def test_commit_history_fractional_start_rolls_over_midnight
+    graph = Fbe::Graph.new(token: 'test')
+    asked = nil
+    graph.define_singleton_method(:query) do |query|
+      asked = query
+      { 'repository' => { 'defaultBranchRef' => nil } }
+    end
+    since = Time.iso8601('2026-12-31T23:59:59.500Z')
+    graph.total_commits_pushed('foo', 'bar', since, since + 1)
+    assert_includes(asked, 'since: "2027-01-01T00:00:00Z", until: "2027-01-01T00:00:00Z"')
+  end
+
+  def test_commit_history_fractional_window_with_no_whole_second
+    graph = Fbe::Graph.new(token: 'test')
+    graph.define_singleton_method(:query) { |_query| flunk('No commit timestamp fits this window') }
+    since = Time.iso8601('2026-12-31T08:12:01.500Z')
+    assert_equal({ 'commits' => 0, 'hoc' => 0 }, graph.total_commits_pushed('foo', 'bar', since, since + 0.25))
+  end
+
   def test_real_total_commits_pushed_returns_zero_for_repo_without_default_branch
     WebMock.disable_net_connect!
     graph = Fbe::Graph.new(token: 'test')
