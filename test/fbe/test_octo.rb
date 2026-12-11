@@ -743,6 +743,22 @@ class TestOcto < Fbe::Test
     assert_equal(unmerged, o.search_issues('repo:zerocracy/fbe type:pr is:unmerged')[:items].count)
   end
 
+  def test_search_issues_recognizes_is_pr
+    WebMock.disable_net_connect!
+    o = Fbe.octo(loog: Loog::NULL, global: {}, options: Judges::Options.new({ 'testing' => true }))
+    assert_equal(
+      o.search_issues('repo:zerocracy/fbe type:issue'), o.search_issues('repo:zerocracy/fbe "example is:pr query"'),
+      'A quoted search term should not select pull requests'
+    )
+    ['', ' is:merged', ' is:unmerged'].each do |state|
+      assert_equal(
+        o.search_issues("repo:zerocracy/fbe type:pr#{state}"),
+        o.search_issues("repo:zerocracy/fbe is:pr#{state}"),
+        "Both pull request qualifiers should return the same results for '#{state.strip}'"
+      )
+    end
+  end
+
   def test_pauses_when_quota_is_exceeded
     WebMock.disable_net_connect!
     stub_request(:get, 'https://api.github.com/rate_limit').to_return(
