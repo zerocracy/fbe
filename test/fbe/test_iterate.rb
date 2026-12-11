@@ -522,6 +522,30 @@ class TestIterate < Fbe::Test
     assert_equal(3, fb.query('(eq what "iterate")').each.first.distinct_values)
   end
 
+  def test_sort_by_orders_mixed_value_types
+    opts = Judges::Options.new(['repositories=foo/bar', 'testing=true'])
+    fb = Fbe.fb(fb: Factbase.new, global: {}, options: opts, loog: Loog::NULL)
+    early = Time.utc(2024, 1, 1)
+    late = Time.utc(2025, 1, 1)
+    [late, 'beta', 10, 2.5, 'alpha', early, 2, 'alpha'].each do |rank|
+      fb.insert.rank = rank
+    end
+    fb.insert.other = 'missing rank'
+    seen = []
+    Fbe.iterate(fb:, loog: Loog::NULL, options: opts, global: {}, epoch: Time.now, kickoff: Time.now) do
+      as('mixed_values')
+      by('(always)')
+      sort_by('rank')
+      repeats(20)
+      over do |_repository, rank|
+        seen << rank
+        seen.size
+      end
+    end
+    assert_equal([2, 2.5, 10, 'alpha', 'beta', early, late], seen)
+    assert_equal(seen.size, fb.query('(eq what "iterate")').each.first.mixed_values)
+  end
+
   def test_sort_by_configuration # rubocop:disable Metrics/AbcSize
     opts = Judges::Options.new(['repositories=foo/bar', 'testing=true'])
     global = {}
