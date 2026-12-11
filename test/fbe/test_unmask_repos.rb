@@ -186,6 +186,24 @@ class TestUnmaskRepos < Fbe::Test
     end
   end
 
+  def test_expands_two_wildcard_masks_from_one_successful_owner_listing
+    WebMock.disable_net_connect!
+    stub_request(:get, 'https://api.github.com/rate_limit').to_return(
+      body: '{}', headers: { 'X-RateLimit-Remaining' => '222' }
+    )
+    headers = { 'Content-Type' => 'application/json' }
+    list = stub_request(:get, 'https://api.github.com/orgs/foo/repos?per_page=100&type=all').to_return(
+      { body: '[{"full_name":"foo/core"},{"full_name":"foo/tools"}]', headers: },
+      { status: 403 }
+    )
+    %w[core tools].each do |name|
+      stub_request(:get, "https://api.github.com/repos/foo/#{name}").to_return(body: '{"archived":false}', headers:)
+    end
+    options = Judges::Options.new({ 'repositories' => 'foo/c*,foo/t*' })
+    assert_equal(%w[foo/core foo/tools], Fbe.unmask_repos(options:, global: {}, loog: Loog::NULL).sort)
+    assert_requested(list, times: 1)
+  end
+
   def test_skips_mask_when_organization_listing_is_forbidden
     WebMock.disable_net_connect!
     stub_request(:get, 'https://api.github.com/rate_limit').to_return(
