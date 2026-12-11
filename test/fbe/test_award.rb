@@ -12,6 +12,21 @@ require_relative '../test__helper'
 # Copyright:: Copyright (c) 2024 Yegor Bugayenko
 # License:: MIT
 class TestAward < Fbe::Test
+  def test_term_quotes_string_operands
+    query = '(give (times loc 5) "for LoC")'
+    term = Factbase::Syntax.new(query).to_term
+    term.redress!(Fbe::Award::BTerm)
+    assert_equal(query, term.to_s)
+  end
+
+  def test_failure_quotes_string_operands
+    error =
+      assert_raises(Fbe::Error) do
+        Fbe::Award.new('(award (give (times loc 5) "for LoC"))').bill
+      end
+    assert_includes(error.message, 'Failure in (give (times loc 5) "for LoC"):')
+  end
+
   def test_simple
     a = Fbe::Award.new(
       '
