@@ -170,10 +170,18 @@ def Fbe.octo(options: $options, global: $global, loog: $loog) # rubocop:disable 
                     end
                     .take(max)
                     .join("\n")
+                  quota =
+                    begin
+                      "#{@origin.rate_limit!.remaining} quota left"
+                    rescue Octokit::ServerError, Octokit::Unauthorized, Octokit::Forbidden,
+                           Faraday::ConnectionFailed, Faraday::TimeoutError => e
+                      @loog.warn("Failed to check GitHub API quota for the trace: #{e.message}")
+                      'quota unknown'
+                    end
                   @loog.info(
                     "GitHub API trace (#{grouped.count} URLs vs #{shown.count} requests, " \
                     "#{@trace.count - shown.count} fast ones skipped, " \
-                    "#{@origin.rate_limit!.remaining} quota left):\n#{message}"
+                    "#{quota}):\n#{message}"
                   )
                   @trace.clear
                 end
@@ -254,7 +262,7 @@ def Fbe.octo(options: $options, global: $global, loog: $loog) # rubocop:disable 
             # @example
             #   issue =
             #      Fbe.octo.with_disable_auto_paginate do |octo|
-            #        octo.list_issue('zerocracy/fbe', per_page: 1).first
+            #        octo.list_issues('zerocracy/fbe', per_page: 1).first
             #      end
             def with_disable_auto_paginate # rubocop:disable Layout/EmptyLineBetweenDefs
               ap = @origin.auto_paginate
