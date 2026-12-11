@@ -20,6 +20,22 @@ class TestOcto < Fbe::Test
     assert_equal(526_301, o.repository('yegor256/judges')[:owner][:id], 'yegor256 keeps his id')
   end
 
+  def test_fake_preserves_octokit_resource_links
+    listing = 'https://api.github.com/user/repository_invitations'
+    url = "#{listing}/1"
+    html = 'https://github.com/zerocracy/fbe/invitations'
+    stub_request(:get, listing).to_return(
+      body: [{ url:, html_url: html }].to_json, headers: { 'Content-Type' => 'application/json' }
+    )
+    real = Octokit::Client.new.user_repository_invitations.first
+    mock = Fbe::FakeOctokit.new
+    invite = mock.user_repository_invitations.first
+    assert_equal(real.rels.to_h, invite.rels.to_h)
+    assert_equal(url, invite.rels[:self].href)
+    assert_raises(Faraday::Adapter::Test::Stubs::NotFound) { invite.rels[:self].get }
+    assert_not_requested(:get, url)
+  end
+
   def test_simple_use
     global = {}
     options = Judges::Options.new({ 'testing' => true })
