@@ -176,7 +176,7 @@ def Fbe.octo(options: $options, global: $global, loog: $loog) # rubocop:disable 
                     begin
                       "#{@origin.rate_limit!.remaining} quota left"
                     rescue Octokit::ServerError, Octokit::Unauthorized, Octokit::Forbidden,
-                           Faraday::ConnectionFailed, Faraday::TimeoutError => e
+                      Faraday::ConnectionFailed, Faraday::TimeoutError => e
                       @loog.warn("Failed to check GitHub API quota for the trace: #{e.message}")
                       'quota unknown'
                     end
