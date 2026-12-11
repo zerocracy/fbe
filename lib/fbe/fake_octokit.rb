@@ -1600,7 +1600,7 @@ class Fbe::FakeOctokit # rubocop:disable Metrics/ClassLength
       { id: 10_438_531_074, event: 'pull_request', conclusion: 'success', name: 'markdown-lint' },
       { id: 10_438_531_075, event: 'pull_request', conclusion: 'failure', name: 'pdd' },
       { id: 10_438_531_076, event: 'pull_request', conclusion: 'success', name: 'rake' },
-      { id: 10_438_531_077, event: 'commit', conclusion: 'success', name: 'shellcheck' },
+      { id: 10_438_531_077, event: 'push', conclusion: 'success', name: 'shellcheck' },
       { id: 10_438_531_078, event: 'pull_request', conclusion: 'failure', name: 'yamllint' }
     ].find { |json| json[:id] == id } || { id:, event: 'push', conclusion: 'success', name: 'copyrights' }
     {
