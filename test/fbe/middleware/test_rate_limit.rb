@@ -15,6 +15,21 @@ require_relative '../../test__helper'
 # Copyright:: Copyright (c) 2024-2026 Zerocracy
 # License:: MIT
 class RateLimitTest < Fbe::Test
+  def test_reads_core_quota_from_resources_without_the_legacy_rate_object
+    body = { 'resources' => { 'core' => { 'remaining' => 2 }, 'search' => { 'remaining' => 19 } } }
+    stub_request(:get, 'https://api.github.com/rate_limit')
+      .to_return(status: 200, body: body.to_json, headers: { 'Content-Type' => 'application/json' })
+    stub_request(:get, 'https://api.github.com/user').to_return(status: 200)
+    tracker = {}
+    conn = create_connection(tracker)
+    conn.get('/rate_limit')
+    conn.get('/user')
+    assert_equal(1, tracker[:rate_limit].remaining)
+    cached = conn.get('/rate_limit')
+    assert_equal(1, cached.body.dig('resources', 'core', 'remaining'))
+    assert_equal(19, cached.body.dig('resources', 'search', 'remaining'))
+  end
+
   def test_caches_payload_on_first_call
     payload = { 'rate' => { 'limit' => 5000, 'remaining' => 4999, 'reset' => 1_672_531_200 } }
     stub_request(:get, 'https://api.github.com/rate_limit')
