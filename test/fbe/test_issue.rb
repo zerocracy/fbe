@@ -43,4 +43,39 @@ class TestIssue < Fbe::Test
     options = Judges::Options.new({ 'testing' => true })
     assert_raises(Fbe::Error) { Fbe.issue(f, global:, options:, loog: Loog::NULL) }
   end
+
+  def test_with_infinite_repository
+    [Float::INFINITY, -Float::INFINITY, Float::NAN].each do |bad|
+      fb = Factbase.new
+      f = fb.insert
+      f.repository = bad
+      f.issue = 333
+      assert_raises(Fbe::Error) do
+        Fbe.issue(f, global: {}, options: Judges::Options.new({ 'testing' => true }), loog: Loog::NULL)
+      end
+    end
+  end
+
+  def test_with_infinite_issue
+    [Float::INFINITY, -Float::INFINITY, Float::NAN].each do |bad|
+      fb = Factbase.new
+      f = fb.insert
+      f.repository = 549_866_411
+      f.issue = bad
+      assert_raises(Fbe::Error) do
+        Fbe.issue(f, global: {}, options: Judges::Options.new({ 'testing' => true }), loog: Loog::NULL)
+      end
+    end
+  end
+
+  def test_with_missing_properties
+    fb = Factbase.new
+    f = fb.insert
+    options = Judges::Options.new({ 'testing' => true })
+    assert_raises(Fbe::Error) { Fbe.issue(f, global: {}, options:, loog: Loog::NULL) }
+    f.repository = 549_866_411
+    assert_raises(Fbe::Error) { Fbe.issue(f, global: {}, options:, loog: Loog::NULL) }
+    f.issue = 'abc'
+    assert_raises(Fbe::Error) { Fbe.issue(f, global: {}, options:, loog: Loog::NULL) }
+  end
 end
