@@ -151,6 +151,69 @@ class TestConclude < Fbe::Test
     assert_equal(42, f.bar)
   end
 
+  def test_consider_commits_each_matching_fact
+    [false, true].each do |decorated|
+      options = Judges::Options.new
+      fb = Factbase.new
+      fb = Fbe.fb(fb:, global: {}, options:, loog: Loog::NULL) if decorated
+      2.times { fb.insert.foo = 1 }
+      visited = []
+      Fbe.conclude(fb:, judge: 'x', loog: Loog::NULL, options:, global: {}, epoch: Time.now) do
+        quota_unaware
+        on('(and (exists foo) (absent bar) (as value foo))')
+        consider do |f|
+          visited << f.value
+          f.bar = f.value + 1
+        end
+      end
+      assert_equal([1, 1], visited)
+      assert_equal([2, 2], fb.query('(exists bar)').each.map(&:bar))
+    end
+  end
+
+  def test_consider_rolls_back_fact_writes
+    [false, true].each do |decorated|
+      options = Judges::Options.new
+      fb = Factbase.new
+      fb = Fbe.fb(fb:, global: {}, options:, loog: Loog::NULL) if decorated
+      2.times { fb.insert.foo = 1 }
+      visited = []
+      Fbe.conclude(fb:, judge: 'x', loog: Loog::NULL, options:, global: {}, epoch: Time.now) do
+        quota_unaware
+        on('(exists foo)')
+        consider do |f|
+          visited << f.foo
+          f.foo = 2
+          f.bar = 3
+          throw(:rollback)
+        end
+      end
+      assert_equal([1, 1], visited)
+      assert_equal([[1], [1]], fb.query('(exists foo)').each.map { |f| f['foo'] })
+      assert_equal(0, fb.query('(exists bar)').each.count)
+    end
+  end
+
+  def test_consider_rolls_back_fact_writes_on_exception
+    fb = Factbase.new
+    fb.insert.foo = 1
+    error =
+      assert_raises(RuntimeError) do
+        Fbe.conclude(fb:, judge: 'x', loog: Loog::NULL, options: Judges::Options.new, global: {}, epoch: Time.now) do
+          quota_unaware
+          on('(exists foo)')
+          consider do |f|
+            f.foo = 2
+            f.bar = 3
+            raise(RuntimeError, 'Abort consideration')
+          end
+        end
+      end
+    assert_equal('Abort consideration', error.message)
+    assert_equal([1], fb.query('(exists foo)').first['foo'])
+    assert_equal(0, fb.query('(exists bar)').each.count)
+  end
+
   def test_consider_visits_every_fact_once_when_block_recreates_it
     $epoch = Time.now
     fb = Factbase.new
