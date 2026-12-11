@@ -172,4 +172,32 @@ class TestIfAbsent < Fbe::Test
     assert_equal('sample \"quoted\" value', fact.tag)
     assert_equal(7, fact.count)
   end
+
+  def test_deduplicates_strings_with_backslashes_and_quotes
+    fb = Factbase.new
+    samples = ['path\\to\\file', 'trailing\\', "it\\'s\\a\"b"]
+    samples.each do |val|
+      first =
+        Fbe.if_absent(fb:) do |f|
+          f.what = 'escape'
+          f.val = val
+        end
+      refute_nil(first)
+      second =
+        Fbe.if_absent(fb:) do |f|
+          f.what = 'escape'
+          f.val = val
+        end
+      assert_nil(second)
+    end
+    assert_equal(samples.size, fb.size)
+  end
+
+  def test_handles_system_only_attributes_without_syntax_error
+    fb = Factbase.new
+    first = Fbe.if_absent(fb:) { |f| f._id = 1 }
+    refute_nil(first)
+    assert_nil(Fbe.if_absent(fb:) { |f| f._id = 2 })
+    assert_equal(1, fb.size)
+  end
 end

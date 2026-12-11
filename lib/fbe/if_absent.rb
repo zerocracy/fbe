@@ -3,6 +3,7 @@
 # SPDX-FileCopyrightText: Copyright (c) 2024-2026 Zerocracy
 # SPDX-License-Identifier: MIT
 
+require 'factbase/term'
 require 'others'
 require 'time'
 require_relative '../fbe'
@@ -71,17 +72,12 @@ def Fbe.if_absent(fb: Fbe.fb, always: false)
       end
     end
   yield(f)
-  q = attrs.except(:_id, :_time, :_version).map do |k, v|
-    raise(Fbe::Error, "Can't match #{k} by an array, only by one value") if v.is_a?(Array)
-    vv =
-      case v
-      when String then "'#{v.gsub('\\', '\\\\\\\\').gsub('"', '\\\\"').gsub("'", "\\\\'")}'"
-      when Time then v.utc.iso8601
-      else v.to_s
-      end
-    "(eq #{k} #{vv})"
-  end.join(' ')
-  q = "(and #{q})"
+  terms =
+    attrs.except(:_id, :_time, :_version).map do |k, v|
+      raise(Fbe::Error, "Can't match #{k} by an array, only by one value") if v.is_a?(Array)
+      Factbase::Term.new(:eq, [k, v])
+    end
+  q = terms.empty? ? Factbase::Term.new(:always, []) : Factbase::Term.new(:and, terms)
   before = fb.query(q).each.find { |f| Fbe.same?(f, attrs) }
   return always ? before : nil if before
   n = fb.insert
