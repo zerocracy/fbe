@@ -92,6 +92,32 @@ class TestGraphRetries < Fbe::Test
     assert_requested(:post, endpoint, times: 1)
   end
 
+  def test_concurrent_first_queries_share_one_schema_request
+    payload = schema.execute(GraphQL::Introspection::INTROSPECTION_QUERY).to_json
+    entered = Queue.new
+    resume = Queue.new
+    introspection = stub_request(:post, endpoint).with { |r| r.body.include?('__schema') }
+    introspection.to_return do
+      entered << true
+      resume.pop
+      { status: 200, body: payload }
+    end
+    stub_request(:post, endpoint).with { |r| !r.body.include?('__schema') }.to_return(status: 200, body: success)
+    instance = Fbe::Graph.new(token: 'fake')
+    query = -> { instance.query('{ viewer { login } }').viewer.login }
+    first = Thread.new(&query)
+    Timeout.timeout(5) { entered.pop }
+    second = Thread.new(&query)
+    Timeout.timeout(5) { Thread.pass until second.status == 'sleep' }
+    2.times { resume << true }
+    assert_equal(%w[octocat octocat], [first.value, second.value])
+    assert_requested(introspection, times: 1)
+  ensure
+    2.times { resume << true }
+    first&.join
+    second&.join
+  end
+
   def test_retries_schema_introspection
     payload = schema.execute(GraphQL::Introspection::INTROSPECTION_QUERY).to_json
     stub_request(:post, endpoint).to_return(status: 502, body: 'gateway').then.to_return(status: 200, body: payload)
