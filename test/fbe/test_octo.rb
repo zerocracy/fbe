@@ -1672,6 +1672,13 @@ class TestOcto < Fbe::Test
     result = o.search_issues('repo:foo/bar type:pr is:merged')
     assert_equal(1, result[:total_count])
     assert_equal(10, result[:items][0][:number])
+    pull = result[:items].first
+    assert_equal('closed', pull[:state])
+    assert_instance_of(Time, pull[:closed_at])
+    assert_equal(pull.dig(:pull_request, :merged_at), pull[:closed_at])
+    open = o.search_issues('repo:foo/bar type:pr is:unmerged')[:items].first
+    assert_equal('open', open[:state])
+    assert_nil(open[:closed_at])
   end
 
   def test_fake_commits_since
