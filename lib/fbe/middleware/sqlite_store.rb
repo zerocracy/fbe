@@ -48,6 +48,9 @@ require_relative '../../fbe/middleware'
 class Fbe::Middleware::SqliteStore
   attr_reader :path
 
+  VERSION = "(SELECT value FROM meta WHERE key = 'responses_version')"
+  private_constant :VERSION
+
   # Initialize the SQLite store.
   # @param path [String] Path to the SQLite database file
   # @param version [String] Version identifier for cache compatibility
@@ -84,11 +87,14 @@ class Fbe::Middleware::SqliteStore
   def read(key)
     value =
       perform do |t|
-        t.execute('SELECT value FROM cache WHERE key = ? LIMIT 1;', [key])
+        t.execute("SELECT value FROM responses WHERE key = ?1 AND #{VERSION} = ?2 LIMIT 1;", [key, @version])
       end.dig(0, 0)
     return unless value
     perform do |t|
-      t.execute('UPDATE cache SET touched_at = ?2 WHERE key = ?1;', [key, Time.now.utc.iso8601])
+      t.execute(
+        "UPDATE responses SET touched_at = ?2 WHERE key = ?1 AND #{VERSION} = ?3;",
+        [key, Time.now.utc.iso8601, @version]
+      )
     end
     begin
       JSON.parse(Zlib::Inflate.inflate(value))
@@ -102,7 +108,7 @@ class Fbe::Middleware::SqliteStore
   # @param key [String] The cache key to delete
   # @return [nil]
   def delete(key)
-    perform { _1.execute('DELETE FROM cache WHERE key = ?', [key]) }
+    perform { _1.execute("DELETE FROM responses WHERE key = ?1 AND #{VERSION} = ?2;", [key, @version]) }
     nil
   end
 
@@ -152,8 +158,9 @@ class Fbe::Middleware::SqliteStore
     return delete(key) if json.bytesize > @maxvsize
     value = Zlib::Deflate.deflate(json)
     perform do |t|
-      t.execute(<<~SQL, [key, value, Time.now.utc.iso8601])
-        INSERT INTO cache(key, value, touched_at, created_at) VALUES(?1, ?2, ?3, ?3)
+      t.execute(<<~SQL, [key, value, Time.now.utc.iso8601, @version])
+        INSERT INTO responses(key, value, touched_at, created_at)
+        SELECT ?1, ?2, ?3, ?3 WHERE #{VERSION} = ?4
         ON CONFLICT(key) DO UPDATE SET value = ?2, touched_at = ?3, created_at = ?3
       SQL
     end
@@ -164,8 +171,8 @@ class Fbe::Middleware::SqliteStore
   # @return [void]
   def clear
     perform do |t|
-      t.execute('DELETE FROM cache;')
-      t.execute("UPDATE meta SET value = ? WHERE key = 'version';", [@version])
+      t.execute('DELETE FROM responses;')
+      t.execute("UPDATE meta SET value = ? WHERE key = 'responses_version';", [@version])
     end
     @db.execute('VACUUM;')
   end
@@ -174,7 +181,10 @@ class Fbe::Middleware::SqliteStore
   # means every value is still compressed and has to be inflated by the caller.
   # @return [Array<Array>] Array of [key, compressed value] pairs
   def all
-    perform { _1.execute('SELECT key, value FROM cache') }
+    perform do |t|
+      next [] unless t.get_first_value("SELECT #{VERSION};") == @version
+      t.execute('SELECT key, value FROM responses;')
+    end
   end
 
   # Close the database connection explicitly.
@@ -217,64 +227,53 @@ class Fbe::Middleware::SqliteStore
     end
   end
 
-  def init! # rubocop:disable Metrics/AbcSize
-    SQLite3::Database.new(@path).tap do |d| # rubocop:disable Metrics/BlockLength
-      d.transaction do |t|
-        t.execute('CREATE TABLE IF NOT EXISTS cache(key TEXT UNIQUE NOT NULL, value TEXT);')
-        t.execute('CREATE INDEX IF NOT EXISTS cache_key_idx ON cache(key);')
-        t.execute('CREATE TABLE IF NOT EXISTS meta(key TEXT UNIQUE NOT NULL, value TEXT);')
-        t.execute('CREATE INDEX IF NOT EXISTS meta_key_idx ON meta(key);')
-        t.execute("INSERT INTO meta(key, value) VALUES('version', ?) ON CONFLICT(key) DO NOTHING;", [@version])
-      end
-      if d.execute("SELECT 1 FROM pragma_table_info('cache') WHERE name = 'touched_at';").dig(0, 0) != 1
-        d.transaction do |t|
-          t.execute('ALTER TABLE cache ADD COLUMN touched_at TEXT;')
-          t.execute('UPDATE cache set touched_at = ?;', [Time.now.utc.iso8601])
-          t.execute('ALTER TABLE cache RENAME TO cache_old;')
-          t.execute(<<~SQL)
-            CREATE TABLE IF NOT EXISTS cache(
-              key TEXT UNIQUE NOT NULL, value TEXT, touched_at TEXT NOT NULL
-            );
-          SQL
-          t.execute('INSERT INTO cache SELECT * FROM cache_old;')
-          t.execute('DROP TABLE cache_old;')
-          t.execute('CREATE INDEX IF NOT EXISTS cache_key_idx ON cache(key);')
-          t.execute('CREATE INDEX IF NOT EXISTS cache_touched_at_idx ON cache(touched_at);')
-        end
-        d.execute('VACUUM;')
-      end
-      if d.execute("SELECT 1 FROM pragma_table_info('cache') WHERE name = 'created_at';").dig(0, 0) != 1
-        d.transaction do |t|
-          t.execute('ALTER TABLE cache ADD COLUMN created_at TEXT;')
-          t.execute('UPDATE cache set created_at = ?;', [Time.now.utc.iso8601])
-          t.execute('ALTER TABLE cache RENAME TO cache_old;')
-          t.execute(<<~SQL)
-            CREATE TABLE IF NOT EXISTS cache(
-              key TEXT UNIQUE NOT NULL, value TEXT, touched_at TEXT NOT NULL, created_at TEXT NOT NULL
-            );
-          SQL
-          t.execute('INSERT INTO cache SELECT * FROM cache_old;')
-          t.execute('DROP TABLE cache_old;')
-          t.execute('CREATE INDEX IF NOT EXISTS cache_key_idx ON cache(key);')
-          t.execute('CREATE INDEX IF NOT EXISTS cache_touched_at_idx ON cache(touched_at);')
-          t.execute('CREATE INDEX IF NOT EXISTS cache_created_at_idx ON cache(created_at);')
-        end
-        d.execute('VACUUM;')
-      end
-      found = d.execute("SELECT value FROM meta WHERE key = 'version' LIMIT 1;").dig(0, 0)
-      if found != @version
+  # Import an older database once, retaining timestamps from schemas that have them.
+  def migrate(db)
+    columns = db.execute("SELECT name FROM pragma_table_info('cache');").flatten
+    return if columns.empty?
+    if db.get_first_value("SELECT value FROM meta WHERE key = 'version';") == @version
+      times = %w[touched_at created_at].map { |name| columns.include?(name) ? "COALESCE(#{name}, ?1)" : '?1' }
+      db.execute(<<~SQL, [Time.now.utc.iso8601])
+        INSERT INTO responses(key, value, touched_at, created_at)
+        SELECT key, value, #{times.join(', ')} FROM cache;
+      SQL
+    end
+    db.execute('DELETE FROM cache;')
+    db.changes.positive?
+  end
+
+  # Claim the response table for this store inside the opening write transaction.
+  def activate(db)
+    db.execute('CREATE TABLE IF NOT EXISTS meta(key TEXT UNIQUE NOT NULL, value TEXT);')
+    db.execute(<<~SQL)
+      CREATE TABLE IF NOT EXISTS responses(
+        key TEXT UNIQUE NOT NULL, value TEXT, touched_at TEXT NOT NULL, created_at TEXT NOT NULL
+      );
+    SQL
+    db.execute('CREATE INDEX IF NOT EXISTS responses_touched_at_idx ON responses(touched_at);')
+    db.execute('CREATE INDEX IF NOT EXISTS responses_created_at_idx ON responses(created_at);')
+    found = db.get_first_value("SELECT #{VERSION};")
+    return false if found == @version
+    removed =
+      if found.nil?
+        migrate(db)
+      else
         @loog.info("Version mismatch in SQLite cache: stored '#{found}' != current '#{@version}', cleaning up")
-        d.transaction do |t|
-          t.execute('DELETE FROM cache;')
-          t.execute("UPDATE meta SET value = ? WHERE key = 'version';", [@version])
-        end
-        d.execute('VACUUM;')
+        db.execute('DELETE FROM responses;')
+        db.changes.positive?
       end
+    db.execute("INSERT OR REPLACE INTO meta(key, value) VALUES('responses_version', ?);", [@version])
+    removed
+  end
+
+  def init!
+    SQLite3::Database.new(@path).tap do |d|
+      d.execute('VACUUM;') if d.transaction(:immediate) { |t| activate(t) }
       unless @ttl.nil?
         d.transaction do |t|
-          t.execute(<<~SQL, [(Time.now.utc - (@ttl * 60 * 60)).iso8601])
-            DELETE FROM cache
-            WHERE key IN (SELECT key FROM cache WHERE (created_at < ?));
+          t.execute(<<~SQL, [(Time.now.utc - (@ttl * 60 * 60)).iso8601, @version])
+            DELETE FROM responses
+            WHERE #{VERSION} = ?2 AND created_at < ?1;
           SQL
         end
         d.execute('VACUUM;')
@@ -291,9 +290,9 @@ class Fbe::Middleware::SqliteStore
         SQL
           gone = 0
           d.transaction do |t|
-            t.execute(<<~SQL)
-              DELETE FROM cache
-              WHERE key IN (SELECT key FROM cache ORDER BY touched_at LIMIT 50)
+            t.execute(<<~SQL, [@version])
+              DELETE FROM responses
+              WHERE #{VERSION} = ? AND key IN (SELECT key FROM responses ORDER BY touched_at LIMIT 50)
             SQL
             gone = t.changes
             deleted += gone

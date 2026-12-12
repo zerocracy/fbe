@@ -13,6 +13,74 @@ require_relative '../../test__helper'
 # Copyright:: Copyright (c) 2024-2026 Zerocracy
 # License:: MIT
 class SqliteStoreTest < Fbe::Test
+  def test_open_stores_respect_a_change_of_cache_version # rubocop:disable Minitest/MultipleAssertions
+    with_tmpfile do |file|
+      old = Fbe::Middleware::SqliteStore.new(file, '1')
+      current = Fbe::Middleware::SqliteStore.new(file, '2')
+      begin
+        old.write('shared', 'old response')
+        current.write('shared', 'new response')
+        assert_nil(old.read('shared'))
+        assert_empty(old.all)
+        old.write('shared', 'late old response')
+        old.write('old-only', 'another old response')
+        assert_nil(current.read('old-only'))
+        assert_equal('new response', current.read('shared'))
+        old.delete('shared')
+        assert_equal('new response', current.read('shared'))
+        old.clear
+        old.write('shared', 'fresh old response')
+        assert_nil(current.read('shared'))
+        assert_equal('fresh old response', old.read('shared'))
+      ensure
+        old.close
+        current.close
+      end
+    end
+  end
+
+  def test_an_open_legacy_connection_cannot_access_the_current_responses
+    with_tmpfile do |file|
+      legacy(file) do |db|
+        store = Fbe::Middleware::SqliteStore.new(file, '2')
+        begin
+          store.write('shared', 'current')
+          assert_empty(db.execute('SELECT key FROM cache;'))
+          db.execute("INSERT OR REPLACE INTO cache VALUES('shared', 'old', 'yesterday', 'yesterday');")
+          assert_equal('current', store.read('shared'))
+          db.execute("DELETE FROM cache WHERE key = 'shared';")
+          assert_equal('current', store.read('shared'))
+        ensure
+          store.close
+        end
+      end
+    end
+  end
+
+  def test_restores_a_same_version_legacy_file_with_its_timestamps
+    with_tmpfile do |file|
+      touched = Time.utc(2025, 1, 3).iso8601
+      created = Time.utc(2025, 1, 1).iso8601
+      compressed = Zlib::Deflate.deflate(JSON.dump('kept'))
+      legacy(file) do |db|
+        db.execute('INSERT INTO cache VALUES(?, ?, ?, ?);', ['saved', compressed, touched, created])
+      end
+      restored = "#{file}.restored"
+      FileUtils.cp(file, restored)
+      store = Fbe::Middleware::SqliteStore.new(restored, '1')
+      begin
+        assert_equal([['saved', compressed]], store.all)
+        SQLite3::Database.new(restored) do |db|
+          dates = db.get_first_row("SELECT touched_at, created_at FROM responses WHERE key = 'saved';")
+          assert_equal([touched, created], dates)
+        end
+        assert_equal('kept', store.read('saved'))
+      ensure
+        store.close
+      end
+    end
+  end
+
   def test_keeps_a_locked_cache_file
     Dir.mktmpdir do |dir|
       path = File.join(dir, 'locked.db')
@@ -200,7 +268,7 @@ class SqliteStoreTest < Fbe::Test
         Time.stub(:now, rand((Time.now - (5 * 60 * 60))..Time.now).round) do
           key = 'a' * 65_536
           value = SecureRandom.alphanumeric(8_192)
-          52.times do
+          82.times do
             store.write(key, value)
             key = key.next
           end
@@ -278,7 +346,7 @@ class SqliteStoreTest < Fbe::Test
       Fbe::Middleware::SqliteStore.new(f, '0.0.1', loog: fake_loog).then do |store|
         store.__send__(:perform) do |t|
           t.execute(
-            'INSERT INTO cache(key, value, touched_at, created_at) VALUES(?1, ?2, ?3, ?3);',
+            'INSERT INTO responses(key, value, touched_at, created_at) VALUES(?1, ?2, ?3, ?3);',
             ['poisoned', Zlib::Deflate.deflate('not a json document'), Time.now.utc.iso8601]
           )
         end
@@ -565,6 +633,17 @@ class SqliteStoreTest < Fbe::Test
   end
 
   private
+
+  def legacy(file)
+    SQLite3::Database.new(file) do |db|
+      db.execute('CREATE TABLE meta(key TEXT UNIQUE NOT NULL, value TEXT);')
+      db.execute("INSERT INTO meta VALUES('version', '1');")
+      db.execute(<<~SQL)
+        CREATE TABLE cache(key TEXT UNIQUE NOT NULL, value TEXT, touched_at TEXT NOT NULL, created_at TEXT NOT NULL);
+      SQL
+      yield(db)
+    end
+  end
 
   def with_tmpfile(name = 'test.db', &)
     Dir.mktmpdir do |dir|
