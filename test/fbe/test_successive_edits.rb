@@ -1,0 +1,37 @@
+# frozen_string_literal: true
+
+# SPDX-FileCopyrightText: Copyright (c) 2024-2026 Zerocracy
+# SPDX-License-Identifier: MIT
+
+require 'factbase'
+require_relative '../../lib/fbe/delete'
+require_relative '../../lib/fbe/delete_one'
+require_relative '../../lib/fbe/overwrite'
+require_relative '../test__helper'
+
+class TestSuccessiveEdits < Fbe::Test
+  def test_keeps_previous_edits_when_reusing_a_reference
+    fb = Factbase.new
+    fact = fb.insert
+    fact.serial = 19
+    fact.status = 'draft'
+    fact.priority = 1
+    fact.priority = 2
+    fact.temporary = 'remove'
+    Fbe.overwrite(fact, 'status', 'ready', fb:, fid: 'serial')
+    Fbe.overwrite(fact, { batch: 17 }, fb:, fid: 'serial')
+    lookup = -> { fb.query('(eq serial 19)').each.first }
+    assert_equal([17], lookup.call['batch'])
+    Fbe.delete_one(fact, 'priority', 1, fb:, id: 'serial')
+    assert_equal(['ready'], lookup.call['status'])
+    Fbe.delete(fact, 'temporary', fb:, id: 'serial')
+    assert_equal([2], lookup.call['priority'])
+    Fbe.overwrite(fact, { status: 'reviewed' }, fb:, fid: 'serial')
+    result = lookup.call
+    assert_equal(['reviewed'], result['status'])
+    assert_equal([17], result['batch'])
+    assert_equal([2], result['priority'])
+    assert_nil(result['temporary'])
+    assert_equal(1, fb.size)
+  end
+end

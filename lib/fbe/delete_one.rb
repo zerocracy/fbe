@@ -5,6 +5,7 @@
 
 require_relative '../fbe'
 require_relative 'fb'
+require_relative 'stored'
 
 # Delete one value of a property.
 #
@@ -24,18 +25,19 @@ def Fbe.delete_one(fact, prop, value, fb: Fbe.fb, id: '_id')
   i = fact[id]
   raise(Fbe::Error, "There is no #{id.inspect} in the fact") if i.nil?
   i = i.first
-  before = {}
-  fact.all_properties.each do |k|
-    before[k] = fact[k]
-  end
-  return unless before[prop]
-  nv = before[prop].dup
-  at = nv.index(value)
-  return if at.nil?
-  nv.delete_at(at)
-  before[prop] = nv
-  before.delete(prop) if nv.empty?
   fb.txn do |fbt|
+    fact = stored(fact, id, fbt)
+    before = {}
+    fact.all_properties.each do |k|
+      before[k] = fact[k]
+    end
+    next unless before[prop]
+    nv = before[prop].dup
+    at = nv.index(value)
+    next if at.nil?
+    nv.delete_at(at)
+    before[prop] = nv
+    before.delete(prop) if nv.empty?
     fbt.query("(eq #{id} #{i})").delete!
     c = fbt.insert
     f = c

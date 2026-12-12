@@ -5,6 +5,7 @@
 
 require_relative '../fbe'
 require_relative 'fb'
+require_relative 'stored'
 
 # Overwrites properties, adding absent ones in place and recreating the fact when needed.
 #
@@ -38,21 +39,17 @@ require_relative 'fb'
 def Fbe.overwrite(fact, property_or_hash, values = nil, fb: Fbe.fb, fid: '_id') # rubocop:disable Metrics/AbcSize, Metrics/CyclomaticComplexity, Metrics/PerceivedComplexity
   raise(Fbe::Error, 'The fact is nil') if fact.nil?
   raise(Fbe::Error, 'The fb is nil') if fb.nil?
+  fact = stored(fact, fid, fb)
   if property_or_hash.is_a?(Hash)
     changes = property_or_hash.transform_keys(&:to_s)
-    before = {}
-    fact.all_properties.each do |k|
-      before[k.to_s] = fact[k]
-    end
     modified = false
     overwrites = false
     changes.each do |k, vv|
       sk = k.to_s
       raise(Fbe::Error, "The value for #{k} is nil") if vv.nil?
       vv = [vv] unless vv.is_a?(Array)
-      existing = before[sk]
+      existing = fact[sk]
       next if existing == vv
-      before[sk] = vv
       modified = true
       overwrites = true unless existing.nil?
     end
@@ -71,9 +68,13 @@ def Fbe.overwrite(fact, property_or_hash, values = nil, fb: Fbe.fb, fid: '_id') 
     id = fact[fid]&.first
     raise(Fbe::Error, "There is no #{fid} in the fact, cannot use Fbe.overwrite") if id.nil?
     fb.txn do |fbt|
-      deleted = fbt.query("(eq #{fid} #{id})").delete!
+      matching = fbt.query("(eq #{fid} #{id})")
+      current = matching.each.first
+      deleted = matching.delete!
       raise(Fbe::Error, "No facts by #{fid} = #{id}") if deleted.zero?
       raise(Fbe::Error, "#{deleted} facts share #{fid} = #{id}, cannot overwrite one of them") if deleted > 1
+      before = current.all_properties.to_h { |k| [k.to_s, current[k]] }
+      changes.each { |k, vv| before[k] = Array(vv) }
       n = fbt.insert
       f = n
       while f.instance_variable_defined?(:@fact) || f.instance_variable_defined?(:@origin)
@@ -102,16 +103,15 @@ def Fbe.overwrite(fact, property_or_hash, values = nil, fb: Fbe.fb, fid: '_id') 
     end
     return
   end
-  before = {}
-  fact.all_properties.each do |k|
-    before[k.to_s] = fact[k]
-  end
   id = fact[fid]&.first
   raise(Fbe::Error, "There is no #{fid} in the fact, cannot use Fbe.overwrite") if id.nil?
   fb.txn do |fbt|
-    deleted = fbt.query("(eq #{fid} #{id})").delete!
+    matching = fbt.query("(eq #{fid} #{id})")
+    current = matching.each.first
+    deleted = matching.delete!
     raise(Fbe::Error, "No facts by #{fid} = #{id}") if deleted.zero?
     raise(Fbe::Error, "#{deleted} facts share #{fid} = #{id}, cannot overwrite one of them") if deleted > 1
+    before = current.all_properties.to_h { |k| [k.to_s, current[k]] }
     n = fbt.insert
     f = n
     while f.instance_variable_defined?(:@fact) || f.instance_variable_defined?(:@origin)

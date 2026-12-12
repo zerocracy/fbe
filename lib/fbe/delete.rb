@@ -5,6 +5,7 @@
 
 require_relative '../fbe'
 require_relative 'fb'
+require_relative 'stored'
 
 # Delete properties from a fact by creating a new fact without them.
 #
@@ -27,13 +28,14 @@ def Fbe.delete(fact, *props, fb: Fbe.fb, id: '_id') # rubocop:disable Metrics/Cy
   raise(Fbe::Error, 'The fact is nil') if fact.nil?
   i = fact[id]
   raise(Fbe::Error, "There is no #{id.inspect} in the fact") if i.nil?
-  return if props.all? { |k| fact[k].nil? }
   i = i.first
-  before = {}
-  (fact.all_properties - props.map(&:to_s)).each do |k|
-    before[k] = fact[k]
-  end
   fb.txn do |fbt|
+    fact = stored(fact, id, fbt)
+    next if props.all? { |k| fact[k].nil? }
+    before = {}
+    (fact.all_properties - props.map(&:to_s)).each do |k|
+      before[k] = fact[k]
+    end
     deleted = fbt.query("(eq #{id} #{i})").delete!
     raise(Fbe::Error, "#{deleted} facts share #{id} = #{i}, cannot delete one of them") if deleted > 1
     c = fbt.insert
