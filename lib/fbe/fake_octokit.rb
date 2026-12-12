@@ -792,7 +792,8 @@ class Fbe::FakeOctokit # rubocop:disable Metrics/ClassLength
             {
               id: 42,
               number: 10,
-              title: 'Awesome PR 10'
+              title: 'Awesome PR 10',
+              created_at: Time.parse('2024-08-21 19:00:00 UTC')
             }
           ]
         }

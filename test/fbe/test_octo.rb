@@ -1891,4 +1891,18 @@ class TestOcto < Fbe::Test
     assert_equal([11], client.search_issues('type:pr created:>2024-08-21T19:00:00Z').items.map(&:number))
     assert_empty(client.search_issues('type:pr created:>=2024-08-22 created:<=2024-08-21').items)
   end
+
+  def test_keeps_unmerged_pulls_inside_their_creation_window
+    client = Fbe::FakeOctokit.new
+    query = 'type:pr is:unmerged'
+    expected = client.search_issues(query).items.map(&:number)
+    refute_empty(expected)
+    created = client.search_issues('type:pr').items.find { |item| item.number == expected.first }.created_at
+    ['>=1900-01-01', created.utc.iso8601].each do |limit|
+      result = client.search_issues("#{query} created:#{limit}")
+      assert_equal(expected, result.items.map(&:number))
+      assert_equal(expected.size, result.total_count)
+    end
+    assert_empty(client.search_issues("#{query} created:<#{created.utc.iso8601}").items)
+  end
 end
