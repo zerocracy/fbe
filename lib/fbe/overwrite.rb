@@ -123,14 +123,15 @@ def Fbe.overwrite(fact, property_or_hash, values = nil, fb: Fbe.fb, fid: '_id') 
 end
 
 module Fbe
-  # Let Factbase validate every assignment before changing the caller's fact.
+  # Check Factbase's property names and values before appending to the destination.
   def self.append(fact, additions)
     staged = Factbase.new.insert
     additions.each do |key, raw|
       values = raw.is_a?(Array) ? raw : [raw]
-      values.each { |value| staged.public_send(:"#{key}=", value) }
+      values.each { |value| staged.public_send(:"#{key}=", value.instance_of?(Time) ? value.getutc : value) }
     end
     staged.all_properties.each do |key|
+      next unless fact[key].nil?
       staged[key].each { |value| fact.public_send(:"#{key}=", value) }
     end
   end

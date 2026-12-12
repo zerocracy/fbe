@@ -14,11 +14,47 @@ require_relative '../test__helper'
 # Copyright:: Copyright (c) 2024-2026 Zerocracy
 # License:: MIT
 class TestOverwrite < Fbe::Test
+  def test_a_rejected_addition_preserves_the_callers_time_and_accepts_a_frozen_retry
+    fb = Factbase.new
+    fact = fb.insert
+    stamp = Time.new(2025, 1, 1, 12, 0, 0, '-05:00').freeze
+    assert_raises(ArgumentError) { Fbe.overwrite(fact, 'when', [stamp, nil], fb:) }
+    assert_nil(fact['when'])
+    Fbe.overwrite(fact, 'when', stamp, fb:)
+    assert_equal(-18_000, stamp.utc_offset)
+    assert_equal([Time.utc(2025, 1, 1, 17)], fact['when'])
+  end
+
+  def test_a_corrected_addition_uses_the_open_transaction_and_its_existing_reference
+    fb = Factbase.new
+    fb.insert.original = 7
+    fb.txn do |fbt|
+      fact = fbt.query('(exists original)').each.first
+      assert_raises(ArgumentError) { Fbe.overwrite(fact, { label: 'attempt', number: [nil] }, fb: fbt) }
+      assert_nil(fact['label'])
+      Fbe.overwrite(fact, { label: 'corrected', number: [7, 9] }, fb: fbt)
+      assert_equal([7, 9], fact['number'])
+      assert_nil(fb.query('(exists original)').each.first['label'])
+    end
+    assert_equal(['corrected'], fb.query('(exists original)').each.first['label'])
+  end
+
+  def test_additions_keep_an_observation_written_by_a_destination_decorator
+    check = Object.new
+    check.define_singleton_method(:it) { |fact, _db| fact.counted = 7 if fact['label'] && fact['counted'].nil? }
+    fb = Factbase::Rules.new(Factbase.new, '(always)', check)
+    fact = fb.insert
+    Fbe.overwrite(fact, { label: 'recorded', counted: 3 }, fb:)
+    assert_equal(['recorded'], fact['label'])
+    assert_equal([7], fact['counted'])
+  end
+
   def test_rejected_in_place_additions_leave_the_fact_intact
     [
       ['items', [3, nil]],
       [{ 'label' => 'updated', 'items' => [3, []] }],
-      [{ 'label' => 'updated', 'bad-name' => 3 }]
+      [{ 'label' => 'updated', 'bad-name' => 3 }],
+      [{ 'label' => 'updated', 'to_s' => 3 }]
     ].each do |args|
       fb = Factbase.new
       fact = fb.insert
