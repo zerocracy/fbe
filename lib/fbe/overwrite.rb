@@ -58,14 +58,7 @@ def Fbe.overwrite(fact, property_or_hash, values = nil, fb: Fbe.fb, fid: '_id') 
     end
     return unless modified
     unless overwrites
-      changes.each do |k, vv|
-        sk = k.to_s
-        next unless fact[sk].nil?
-        vv = [vv] unless vv.is_a?(Array)
-        vv.each do |v|
-          fact.public_send(:"#{sk}=", v)
-        end
-      end
+      append(fact, changes.reject { |key, _| fact[key] })
       return
     end
     id = fact[fid]&.first
@@ -97,9 +90,7 @@ def Fbe.overwrite(fact, property_or_hash, values = nil, fb: Fbe.fb, fid: '_id') 
   values = [values] unless values.is_a?(Array)
   return if !fact[property].nil? && fact[property].one? && values.one? && fact[property].first == values.first
   if fact[property].nil?
-    values.each do |v|
-      fact.public_send(:"#{property}=", v)
-    end
+    append(fact, { property => values })
     return
   end
   before = {}
@@ -129,4 +120,19 @@ def Fbe.overwrite(fact, property_or_hash, values = nil, fb: Fbe.fb, fid: '_id') 
     end
   end
   nil
+end
+
+module Fbe
+  # Let Factbase validate every assignment before changing the caller's fact.
+  def self.append(fact, additions)
+    staged = Factbase.new.insert
+    additions.each do |key, raw|
+      values = raw.is_a?(Array) ? raw : [raw]
+      values.each { |value| staged.public_send(:"#{key}=", value) }
+    end
+    staged.all_properties.each do |key|
+      staged[key].each { |value| fact.public_send(:"#{key}=", value) }
+    end
+  end
+  private_class_method :append
 end

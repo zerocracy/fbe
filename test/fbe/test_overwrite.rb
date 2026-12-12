@@ -14,6 +14,22 @@ require_relative '../test__helper'
 # Copyright:: Copyright (c) 2024-2026 Zerocracy
 # License:: MIT
 class TestOverwrite < Fbe::Test
+  def test_rejected_in_place_additions_leave_the_fact_intact
+    [
+      ['items', [3, nil]],
+      [{ 'label' => 'updated', 'items' => [3, []] }],
+      [{ 'label' => 'updated', 'bad-name' => 3 }]
+    ].each do |args|
+      fb = Factbase.new
+      fact = fb.insert
+      fact.original = 7
+      assert_raises(ArgumentError) { Fbe.overwrite(fact, *args, fb:) }
+      assert_equal(['original'], fb.query('(always)').each.first.all_properties, args.inspect)
+      Fbe.overwrite(fact, 'items', [3, 4], fb:)
+      assert_equal([3, 4], fact['items'], args.inspect)
+    end
+  end
+
   def test_adds_aliased_keys_without_recreating_the_fact
     fb = Factbase.new
     fact = fb.insert
