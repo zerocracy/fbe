@@ -26,6 +26,18 @@ require 'zlib'
 # @note All methods return static or pseudo-random data
 # @note No actual API calls are made
 class Fbe::FakeOctokit # rubocop:disable Metrics/ClassLength
+  WORKFLOW_DURATION_MS = 53_000
+  WORKFLOW_JOB_IDS = {
+    10_438_531_072 => 28_907_016_501,
+    10_438_531_073 => 28_906_596_603,
+    10_438_531_074 => 28_906_596_550,
+    10_438_531_075 => 28_906_596_483,
+    10_438_531_076 => 28_906_596_433,
+    10_438_531_077 => 28_906_596_405,
+    10_438_531_078 => 28_906_596_379
+  }.freeze
+  private_constant :WORKFLOW_DURATION_MS, :WORKFLOW_JOB_IDS
+
   # Generates a random time in the past.
   #
   # @return [Time] A random time within the last 10,000 seconds
@@ -350,7 +362,7 @@ class Fbe::FakeOctokit # rubocop:disable Metrics/ClassLength
           ]
         }
       },
-      run_duration_ms: 53_000
+      run_duration_ms: WORKFLOW_DURATION_MS
     }
   end
 
@@ -1533,59 +1545,21 @@ class Fbe::FakeOctokit # rubocop:disable Metrics/ClassLength
     end
   end
 
-  def workflow_run_job(_repo, job)
-    [
-      {
-        id: 28_907_016_501,
-        run_id: 10_438_531_072,
-        name: 'make',
-        started_at: '2024-08-18T08:04:44Z',
-        completed_at: '2024-08-18T08:20:17Z'
-      },
-      {
-        id: 28_906_596_603,
-        run_id: 10_438_531_073,
-        name: 'copyrights',
-        started_at: '2024-08-18T08:04:44Z',
-        completed_at: '2024-08-18T08:20:17Z'
-      },
-      {
-        id: 28_906_596_550,
-        run_id: 10_438_531_074,
-        name: 'markdown-lint',
-        started_at: '2024-08-18T08:04:44Z',
-        completed_at: '2024-08-18T08:20:17Z'
-      },
-      {
-        id: 28_906_596_483,
-        run_id: 10_438_531_075,
-        name: 'pdd',
-        started_at: '2024-08-18T08:04:44Z',
-        completed_at: '2024-08-18T08:20:17Z'
-      },
-      {
-        id: 28_906_596_433,
-        run_id: 10_438_531_076,
-        name: 'rake',
-        started_at: '2024-08-18T08:04:44Z',
-        completed_at: '2024-08-18T08:20:17Z'
-      },
-      {
-        id: 28_906_596_405,
-        run_id: 10_438_531_077,
-        name: 'shellcheck',
-        started_at: '2024-08-18T08:04:44Z',
-        completed_at: '2024-08-18T08:20:17Z'
-      },
-      {
-        id: 28_906_596_379,
-        run_id: 10_438_531_078,
-        name: 'yamllint',
-        started_at: '2024-08-18T08:04:44Z',
-        completed_at: '2024-08-18T08:20:17Z'
-      }
-    ].find { |json| json[:id] == job } || {
-      id: job,
+  def workflow_run_attempt_jobs(repo, id, attempt, _options = {})
+    raise(Octokit::NotFound) unless attempt.to_s == '1'
+    number = WORKFLOW_JOB_IDS[id]
+    jobs = number ? [job(repo, id, number)] : []
+    { total_count: jobs.size, jobs: }
+  end
+
+  def workflow_run_job(repo, number)
+    id = WORKFLOW_JOB_IDS.key(number)
+    if id
+      details = job(repo, id, number)
+      return details.merge(started_at: details[:started_at].iso8601, completed_at: details[:completed_at].iso8601)
+    end
+    {
+      id: number,
       run_id: 1234,
       name: 'run job',
       started_at: '2024-08-18T08:04:44Z',
@@ -1610,7 +1584,8 @@ class Fbe::FakeOctokit # rubocop:disable Metrics/ClassLength
       started_at: '2024-08-18T08:04:44Z',
       completed_at: '2024-08-18T08:20:17Z',
       created_at: random_time,
-      run_started_at: random_time,
+      run_started_at: started(repo, id),
+      run_attempt: 1,
       workflow_id: known[:id],
       repository: repository(repo)
     }.merge(known)
@@ -1816,6 +1791,23 @@ class Fbe::FakeOctokit # rubocop:disable Metrics/ClassLength
         contributions: 1
       }
     ]
+  end
+
+  private
+
+  def started(repo, id)
+    @starts ||= {}
+    @starts[[repo, id]] ||= (random_time - Rational(WORKFLOW_DURATION_MS, 1000)).getutc.floor
+  end
+
+  def job(repo, id, number)
+    run = workflow_run(repo, id)
+    start = run[:run_started_at]
+    {
+      id: number, run_id: id, run_attempt: run[:run_attempt], name: run[:name],
+      status: run[:status], conclusion: run[:conclusion], started_at: start,
+      completed_at: start + Rational(WORKFLOW_DURATION_MS, 1000)
+    }
   end
 end
 

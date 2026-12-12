@@ -723,6 +723,41 @@ class TestOcto < Fbe::Test
     assert_equal(53_000, o.workflow_run_usage('zerocracy/fbe', 1)[:run_duration_ms])
   end
 
+  def test_lists_jobs_from_each_offline_workflow_attempt
+    client = Fbe.octo(loog: Loog::NULL, global: {}, options: Judges::Options.new({ 'testing' => true }))
+    repo = 'zerocracy/baza'
+    runs = client.repository_workflow_runs(repo).workflow_runs
+    assert_equal(2, runs.size)
+    ids = []
+    runs.each do |run|
+      assert_equal(1, run[:run_attempt])
+      listing = client.workflow_run_attempt_jobs(repo, run.id, run.run_attempt, per_page: 100)
+      assert_equal(1, listing.total_count)
+      assert_equal(listing.total_count, listing.jobs.size)
+      job = listing.jobs.first
+      assert_equal(run.id, job.run_id)
+      assert_equal(run.run_attempt, job.run_attempt)
+      assert_equal(run.run_started_at, job.started_at)
+      assert_operator(job.completed_at, :<=, Time.now)
+      milliseconds = client.workflow_run_usage(repo, run.id).run_duration_ms
+      assert_equal(milliseconds, (job.completed_at - run.run_started_at) * 1000)
+      ids << job.id
+    end
+    assert_equal(ids.uniq, ids)
+  end
+
+  def test_looks_up_the_same_job_and_distinguishes_the_requested_attempt
+    client = Fbe::FakeOctokit.new
+    repo = 'zerocracy/baza'
+    run = client.repository_workflow_runs(repo).workflow_runs.first
+    job = client.workflow_run_attempt_jobs(repo, run.id, '1').jobs.first
+    details = client.workflow_run_job(repo, job.id)
+    assert_equal(job.completed_at, Time.parse(details.completed_at.to_s))
+    assert_equal(run.run_started_at, client.workflow_run(repo, run.id).run_started_at)
+    assert_raises(Octokit::NotFound) { client.workflow_run_attempt_jobs(repo, run.id, 2) }
+    assert_empty(client.workflow_run_attempt_jobs(repo, 999, 1).jobs)
+  end
+
   def test_commit_pulls
     skip("it's a live test, run it manually if you need it")
     WebMock.enable_net_connect!
