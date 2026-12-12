@@ -48,6 +48,9 @@ require_relative '../../fbe/middleware'
 class Fbe::Middleware::SqliteStore
   attr_reader :path
 
+  VERSION = "(SELECT value FROM meta WHERE key = 'version')"
+  private_constant :VERSION
+
   # Initialize the SQLite store.
   # @param path [String] Path to the SQLite database file
   # @param version [String] Version identifier for cache compatibility
@@ -84,11 +87,14 @@ class Fbe::Middleware::SqliteStore
   def read(key)
     value =
       perform do |t|
-        t.execute('SELECT value FROM cache WHERE key = ? LIMIT 1;', [key])
+        t.execute("SELECT value FROM cache WHERE key = ?1 AND #{VERSION} = ?2 LIMIT 1;", [key, @version])
       end.dig(0, 0)
     return unless value
     perform do |t|
-      t.execute('UPDATE cache SET touched_at = ?2 WHERE key = ?1;', [key, Time.now.utc.iso8601])
+      t.execute(
+        "UPDATE cache SET touched_at = ?2 WHERE key = ?1 AND #{VERSION} = ?3;",
+        [key, Time.now.utc.iso8601, @version]
+      )
     end
     begin
       JSON.parse(Zlib::Inflate.inflate(value))
@@ -102,7 +108,7 @@ class Fbe::Middleware::SqliteStore
   # @param key [String] The cache key to delete
   # @return [nil]
   def delete(key)
-    perform { _1.execute('DELETE FROM cache WHERE key = ?', [key]) }
+    perform { _1.execute("DELETE FROM cache WHERE key = ?1 AND #{VERSION} = ?2;", [key, @version]) }
     nil
   end
 
@@ -152,8 +158,9 @@ class Fbe::Middleware::SqliteStore
     return delete(key) if json.bytesize > @maxvsize
     value = Zlib::Deflate.deflate(json)
     perform do |t|
-      t.execute(<<~SQL, [key, value, Time.now.utc.iso8601])
-        INSERT INTO cache(key, value, touched_at, created_at) VALUES(?1, ?2, ?3, ?3)
+      t.execute(<<~SQL, [key, value, Time.now.utc.iso8601, @version])
+        INSERT INTO cache(key, value, touched_at, created_at)
+        SELECT ?1, ?2, ?3, ?3 WHERE #{VERSION} = ?4
         ON CONFLICT(key) DO UPDATE SET value = ?2, touched_at = ?3, created_at = ?3
       SQL
     end
@@ -174,7 +181,7 @@ class Fbe::Middleware::SqliteStore
   # means every value is still compressed and has to be inflated by the caller.
   # @return [Array<Array>] Array of [key, compressed value] pairs
   def all
-    perform { _1.execute('SELECT key, value FROM cache') }
+    perform { _1.execute("SELECT key, value FROM cache WHERE #{VERSION} = ?;", [@version]) }
   end
 
   # Close the database connection explicitly.

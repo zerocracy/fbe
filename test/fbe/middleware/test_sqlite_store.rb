@@ -13,6 +13,32 @@ require_relative '../../test__helper'
 # Copyright:: Copyright (c) 2024-2026 Zerocracy
 # License:: MIT
 class SqliteStoreTest < Fbe::Test
+  def test_open_stores_respect_a_change_of_cache_version # rubocop:disable Minitest/MultipleAssertions
+    with_tmpfile do |file|
+      old = Fbe::Middleware::SqliteStore.new(file, '1')
+      current = Fbe::Middleware::SqliteStore.new(file, '2')
+      begin
+        old.write('shared', 'old response')
+        current.write('shared', 'new response')
+        assert_nil(old.read('shared'))
+        assert_empty(old.all)
+        old.write('shared', 'late old response')
+        old.write('old-only', 'another old response')
+        assert_nil(current.read('old-only'))
+        assert_equal('new response', current.read('shared'))
+        old.delete('shared')
+        assert_equal('new response', current.read('shared'))
+        old.clear
+        old.write('shared', 'fresh old response')
+        assert_nil(current.read('shared'))
+        assert_equal('fresh old response', old.read('shared'))
+      ensure
+        old.close
+        current.close
+      end
+    end
+  end
+
   def test_keeps_a_locked_cache_file
     Dir.mktmpdir do |dir|
       path = File.join(dir, 'locked.db')
