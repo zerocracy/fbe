@@ -847,6 +847,9 @@ class Fbe::FakeOctokit # rubocop:disable Metrics/ClassLength
           ]
         }
       end
+    window = Fbe::FakeOctokit::Created.new(query)
+    found[:items].select! { |item| window.include?(item[:created_at]) }
+    found[:total_count] = found[:items].size
     closed = query.include?('closed:') || query.include?('is:closed')
     found.merge(
       items: found[:items].map do |i|
@@ -1819,4 +1822,5 @@ class Fbe::FakeOctokit # rubocop:disable Metrics/ClassLength
   end
 end
 
+require_relative 'fake_octokit/created'
 require_relative 'fake_octokit/sawyered'

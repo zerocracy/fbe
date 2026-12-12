@@ -1866,4 +1866,29 @@ class TestOcto < Fbe::Test
     found = Fbe::FakeOctokit.new.search_issues('repo:foo/bar type:pr is:unmerged')[:items]
     assert_empty(found.reject { |i| i.key?(:pull_request) && i[:state] == 'open' && i[:closed_at].nil? }, found.inspect)
   end
+
+  def test_filters_issues_by_creation_window
+    client = Fbe.octo(loog: Loog::NULL, global: {}, options: Judges::Options.new({ 'testing' => true }))
+    totals =
+      %w[2024-08-19 2024-08-20 2024-08-21].map do |day|
+        query = "repo:yegor256/judges type:issue created:*..#{day} (closed:>=#{day} OR state:open)"
+        result = client.search_issues(query)
+        assert_equal(result.items.size, result.total_count)
+        result.total_count
+      end
+    assert_equal([0, 1, 1], totals)
+    assert_equal([42], client.search_issues('type:issue created:2024-08-20..*').items.map(&:number))
+    assert_empty(client.search_issues('type:issue created:>2024-08-20').items)
+    quoted = client.search_issues('type:issue "match created:1900-01-01..1900-01-02 literally"')
+    assert_equal([42], quoted.items.map(&:number))
+  end
+
+  def test_filters_pulls_by_creation_window
+    client = Fbe::FakeOctokit.new
+    result = client.search_issues('type:pr created:2024-08-21T14:00:00-05:00..2024-08-21T19:00:00Z')
+    assert_equal([10], result.items.map(&:number))
+    assert_equal(1, result.total_count)
+    assert_equal([11], client.search_issues('type:pr created:>2024-08-21T19:00:00Z').items.map(&:number))
+    assert_empty(client.search_issues('type:pr created:>=2024-08-22 created:<=2024-08-21').items)
+  end
 end
