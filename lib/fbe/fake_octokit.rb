@@ -763,7 +763,11 @@ class Fbe::FakeOctokit # rubocop:disable Metrics/ClassLength
       @sequence ||= highest || 0
       @sequence += 1
       now = Time.now.utc.freeze
-      comment = { id: @sequence, body: text.dup.freeze, user: user(526_301).to_h, created_at: now, updated_at: now }
+      comment = {
+        id: @sequence, body: text.dup.freeze, user: user(526_301).to_h, created_at: now, updated_at: now,
+        issue_url: "https://api.github.com/repos/#{repo}/issues/#{issue}",
+        html_url: "https://github.com/#{repo}/issues/#{issue}#issuecomment-#{@sequence}"
+      }
       (@comments[[repo.to_s.downcase, issue.to_s]] ||= []) << comment
       comment
     end
