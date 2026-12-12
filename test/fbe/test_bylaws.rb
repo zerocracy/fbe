@@ -3,7 +3,10 @@
 # SPDX-FileCopyrightText: Copyright (c) 2024-2026 Zerocracy
 # SPDX-License-Identifier: MIT
 
+require 'fileutils'
+require 'json'
 require 'loog'
+require 'open3'
 require 'tmpdir'
 require_relative '../../lib/fbe/award'
 require_relative '../../lib/fbe/bylaws'
@@ -29,6 +32,28 @@ class TestBylaws < Fbe::Test
     laws = Fbe.bylaws
     assert_operator(laws.size, :>, 1)
     refute_nil(laws['published-release-was-rewarded'])
+  end
+
+  def test_loads_the_packaged_policies_from_a_bracketed_installation_path
+    Dir.mktmpdir do |dir|
+      install = File.join(dir, 'release[2]')
+      Dir.mkdir(install)
+      %w[lib assets rules].each { |entry| FileUtils.cp_r(File.expand_path("../../#{entry}", __dir__), install) }
+      out, status = Open3.capture2e(
+        RbConfig.ruby, '-I', File.join(install, 'lib'), '-rfbe/bylaws', '-rfbe/fb', '-rjudges/options',
+        '-rminitest/mock', '-rjson', '-e', <<~RUBY
+          base = Factbase.new
+          capture = ->(_fb, rules, **) { puts JSON.generate([Fbe.bylaws, rules]); base }
+          Factbase::Rules.stub(:new, capture) do
+            Fbe.fb(fb: base, global: {}, options: Judges::Options.new, loog: Loog::NULL)
+          end
+        RUBY
+      )
+      assert_predicate(status, :success?, out)
+      laws, rules = JSON.parse(out)
+      assert_equal(Fbe.bylaws, laws)
+      assert_includes(rules, File.read(File.join(install, 'rules/basic.fe')))
+    end
   end
 
   def test_apostrophes_are_not_double_escaped
