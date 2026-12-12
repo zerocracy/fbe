@@ -755,9 +755,11 @@ class TestOcto < Fbe::Test
     assert_equal(run.run_started_at, client.workflow_run(repo, run.id).run_started_at)
     assert_raises(Octokit::NotFound) { client.workflow_run_attempt_jobs(repo, run.id, 2) }
     assert_empty(client.workflow_run_attempt_jobs(repo, 999, 1).jobs)
-    page = client.workflow_run_attempt_jobs(repo, run.id, 1, page: 2, per_page: 1)
-    assert_equal(1, page.total_count)
-    assert_empty(page.jobs)
+    [{ page: 2, per_page: 1 }, { 'page' => '2', 'per_page' => '1' }].each do |options|
+      page = client.workflow_run_attempt_jobs(repo, run.id, 1, options)
+      assert_equal(1, page.total_count)
+      assert_empty(page.jobs)
+    end
   end
 
   def test_commit_pulls

@@ -1550,7 +1550,7 @@ class Fbe::FakeOctokit # rubocop:disable Metrics/ClassLength
     id = Integer(id.to_s, 10, exception: false)
     number = WORKFLOW_JOB_IDS[id]
     return { total_count: 0, jobs: [] } unless number
-    page = Integer(options.fetch(:page, 1).to_s, 10)
+    page = Integer(options.transform_keys(&:to_s).fetch('page', 1).to_s, 10)
     jobs = page > 1 ? [] : [job(repo, id, number)]
     { total_count: 1, jobs: }
   end
