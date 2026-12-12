@@ -74,7 +74,7 @@ def Fbe.overwrite(fact, property_or_hash, values = nil, fb: Fbe.fb, fid: '_id') 
       raise(Fbe::Error, "No facts by #{fid} = #{id}") if deleted.zero?
       raise(Fbe::Error, "#{deleted} facts share #{fid} = #{id}, cannot overwrite one of them") if deleted > 1
       before = current.all_properties.to_h { |k| [k.to_s, current[k]] }
-      changes.each { |k, vv| before[k] = Array(vv) }
+      changes.each { |k, vv| before[k] = vv.is_a?(Array) ? vv : [vv] }
       n = fbt.insert
       f = n
       while f.instance_variable_defined?(:@fact) || f.instance_variable_defined?(:@origin)

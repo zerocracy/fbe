@@ -10,6 +10,18 @@ require_relative '../../lib/fbe/overwrite'
 require_relative '../test__helper'
 
 class TestSuccessiveEdits < Fbe::Test
+  def test_recreates_a_fact_with_a_scalar_timestamp_and_repeated_observations
+    fb = Factbase.new
+    fact = fb.insert
+    fact._id = 19
+    fact.status = 'draft'
+    Fbe.overwrite(fact, 'status', 'ready', fb:)
+    stamp = Time.utc(2025, 1, 1, 12)
+    Fbe.overwrite(fact, { status: 'done', when: stamp, observations: [1, 3, 3] }, fb:)
+    stored = fb.query('(eq _id 19)').each.first
+    assert_equal([[stamp], [1, 3, 3], ['done']], %w[when observations status].map { |key| stored[key] })
+  end
+
   def test_no_op_deletions_in_a_caller_transaction
     fb = Factbase.new
     fact = fb.insert
