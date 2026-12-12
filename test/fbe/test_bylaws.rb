@@ -3,7 +3,10 @@
 # SPDX-FileCopyrightText: Copyright (c) 2024-2026 Zerocracy
 # SPDX-License-Identifier: MIT
 
+require 'fileutils'
+require 'json'
 require 'loog'
+require 'open3'
 require 'tmpdir'
 require_relative '../../lib/fbe/award'
 require_relative '../../lib/fbe/bylaws'
@@ -29,6 +32,20 @@ class TestBylaws < Fbe::Test
     laws = Fbe.bylaws
     assert_operator(laws.size, :>, 1)
     refute_nil(laws['published-release-was-rewarded'])
+  end
+
+  def test_loads_the_same_bylaws_from_a_bracketed_installation_path
+    Dir.mktmpdir do |dir|
+      install = File.join(dir, 'release[2]')
+      Dir.mkdir(install)
+      %w[lib assets].each { |entry| FileUtils.cp_r(File.expand_path("../../#{entry}", __dir__), install) }
+      out, status = Open3.capture2e(
+        RbConfig.ruby, '-I', File.join(install, 'lib'), '-rfbe/bylaws', '-rjson', '-e',
+        'puts JSON.generate(Fbe.bylaws)'
+      )
+      assert_predicate(status, :success?, out)
+      assert_equal(Fbe.bylaws, JSON.parse(out))
+    end
   end
 
   def test_apostrophes_are_not_double_escaped
