@@ -739,8 +739,7 @@ class TestOcto < Fbe::Test
       assert_equal(run.run_attempt, job.run_attempt)
       assert_equal(run.run_started_at, job.started_at)
       assert_operator(job.completed_at, :<=, Time.now)
-      milliseconds = client.workflow_run_usage(repo, run.id).run_duration_ms
-      assert_equal(milliseconds, (job.completed_at - run.run_started_at) * 1000)
+      assert_equal(933, job.completed_at - run.run_started_at)
       ids << job.id
     end
     assert_equal(ids.uniq, ids)
@@ -750,12 +749,15 @@ class TestOcto < Fbe::Test
     client = Fbe::FakeOctokit.new
     repo = 'zerocracy/baza'
     run = client.repository_workflow_runs(repo).workflow_runs.first
-    job = client.workflow_run_attempt_jobs(repo, run.id, '1').jobs.first
+    job = client.workflow_run_attempt_jobs(repo, run.id.to_s, '1').jobs.first
     details = client.workflow_run_job(repo, job.id)
     assert_equal(job.completed_at, Time.parse(details.completed_at.to_s))
     assert_equal(run.run_started_at, client.workflow_run(repo, run.id).run_started_at)
     assert_raises(Octokit::NotFound) { client.workflow_run_attempt_jobs(repo, run.id, 2) }
     assert_empty(client.workflow_run_attempt_jobs(repo, 999, 1).jobs)
+    page = client.workflow_run_attempt_jobs(repo, run.id, 1, page: 2, per_page: 1)
+    assert_equal(1, page.total_count)
+    assert_empty(page.jobs)
   end
 
   def test_commit_pulls

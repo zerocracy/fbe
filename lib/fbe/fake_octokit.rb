@@ -26,7 +26,7 @@ require 'zlib'
 # @note All methods return static or pseudo-random data
 # @note No actual API calls are made
 class Fbe::FakeOctokit # rubocop:disable Metrics/ClassLength
-  WORKFLOW_DURATION_MS = 53_000
+  JOB_DURATION_SECONDS = 933
   WORKFLOW_JOB_IDS = {
     10_438_531_072 => 28_907_016_501,
     10_438_531_073 => 28_906_596_603,
@@ -36,7 +36,7 @@ class Fbe::FakeOctokit # rubocop:disable Metrics/ClassLength
     10_438_531_077 => 28_906_596_405,
     10_438_531_078 => 28_906_596_379
   }.freeze
-  private_constant :WORKFLOW_DURATION_MS, :WORKFLOW_JOB_IDS
+  private_constant :JOB_DURATION_SECONDS, :WORKFLOW_JOB_IDS
 
   # Generates a random time in the past.
   #
@@ -362,7 +362,7 @@ class Fbe::FakeOctokit # rubocop:disable Metrics/ClassLength
           ]
         }
       },
-      run_duration_ms: WORKFLOW_DURATION_MS
+      run_duration_ms: 53_000
     }
   end
 
@@ -1545,11 +1545,14 @@ class Fbe::FakeOctokit # rubocop:disable Metrics/ClassLength
     end
   end
 
-  def workflow_run_attempt_jobs(repo, id, attempt, _options = {})
+  def workflow_run_attempt_jobs(repo, id, attempt, options = {})
     raise(Octokit::NotFound) unless attempt.to_s == '1'
+    id = Integer(id.to_s, 10, exception: false)
     number = WORKFLOW_JOB_IDS[id]
-    jobs = number ? [job(repo, id, number)] : []
-    { total_count: jobs.size, jobs: }
+    return { total_count: 0, jobs: [] } unless number
+    page = Integer(options.fetch(:page, 1).to_s, 10)
+    jobs = page > 1 ? [] : [job(repo, id, number)]
+    { total_count: 1, jobs: }
   end
 
   def workflow_run_job(repo, number)
@@ -1797,7 +1800,7 @@ class Fbe::FakeOctokit # rubocop:disable Metrics/ClassLength
 
   def started(repo, id)
     @starts ||= {}
-    @starts[[repo, id]] ||= (random_time - Rational(WORKFLOW_DURATION_MS, 1000)).getutc.floor
+    @starts[[repo.to_s.downcase, id]] ||= (random_time - JOB_DURATION_SECONDS).getutc.floor
   end
 
   def job(repo, id, number)
@@ -1806,7 +1809,7 @@ class Fbe::FakeOctokit # rubocop:disable Metrics/ClassLength
     {
       id: number, run_id: id, run_attempt: run[:run_attempt], name: run[:name],
       status: run[:status], conclusion: run[:conclusion], started_at: start,
-      completed_at: start + Rational(WORKFLOW_DURATION_MS, 1000)
+      completed_at: start + JOB_DURATION_SECONDS
     }
   end
 end
