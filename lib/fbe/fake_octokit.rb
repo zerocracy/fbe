@@ -792,7 +792,8 @@ class Fbe::FakeOctokit # rubocop:disable Metrics/ClassLength
             {
               id: 42,
               number: 10,
-              title: 'Awesome PR 10'
+              title: 'Awesome PR 10',
+              created_at: Time.parse('2024-08-21 19:00:00 UTC')
             }
           ]
         }
@@ -847,6 +848,9 @@ class Fbe::FakeOctokit # rubocop:disable Metrics/ClassLength
           ]
         }
       end
+    window = Fbe::FakeOctokit::Created.new(query)
+    found[:items].select! { |item| window.include?(item[:created_at]) }
+    found[:total_count] = found[:items].size
     closed = query.include?('closed:') || query.include?('is:closed')
     found.merge(
       items: found[:items].map do |i|
@@ -1819,4 +1823,5 @@ class Fbe::FakeOctokit # rubocop:disable Metrics/ClassLength
   end
 end
 
+require_relative 'fake_octokit/created'
 require_relative 'fake_octokit/sawyered'
