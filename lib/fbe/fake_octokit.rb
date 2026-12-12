@@ -753,10 +753,20 @@ class Fbe::FakeOctokit # rubocop:disable Metrics/ClassLength
     ]
   end
 
-  def add_comment(_repo, _issue, _text)
-    {
-      id: 42
-    }
+  COMMENTS_LOCK = Mutex.new
+  private_constant :COMMENTS_LOCK
+
+  def add_comment(repo, issue, text)
+    highest = issue_comments(repo, issue).map(&:id).max unless @sequence
+    COMMENTS_LOCK.synchronize do
+      @comments ||= {}
+      @sequence ||= highest || 0
+      @sequence += 1
+      now = Time.now.utc.freeze
+      comment = { id: @sequence, body: text.dup.freeze, user: user(526_301).to_h, created_at: now, updated_at: now }
+      (@comments[[repo.to_s.downcase, issue.to_s]] ||= []) << comment
+      comment
+    end
   end
 
   def create_commit_comment(_repo, sha, text)
@@ -1289,7 +1299,7 @@ class Fbe::FakeOctokit # rubocop:disable Metrics/ClassLength
 
   alias review_comments pull_request_comments
 
-  def issue_comments(_name, _number)
+  def issue_comments(name, number)
     [
       {
         pull_request_review_id: 2_227_372_510,
@@ -1346,7 +1356,7 @@ class Fbe::FakeOctokit # rubocop:disable Metrics/ClassLength
         position: 'null',
         subject_type: 'line'
       }
-    ]
+    ] + COMMENTS_LOCK.synchronize { (@comments || {}).fetch([name.to_s.downcase, number.to_s], []).dup }
   end
 
   def issue_comment_reactions(_name, _comment)
