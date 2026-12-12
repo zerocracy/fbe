@@ -86,7 +86,7 @@ def Fbe.overwrite(fact, property_or_hash, values = nil, fb: Fbe.fb, fid: '_id') 
       before.each do |k, vv|
         next unless n[k].nil?
         vv.each do |v|
-          n.public_send(:"#{k}=", v)
+          n.public_send(:"#{k}=", v.is_a?(Time) ? v.getutc : v)
         end
       end
     end
@@ -124,7 +124,7 @@ def Fbe.overwrite(fact, property_or_hash, values = nil, fb: Fbe.fb, fid: '_id') 
     before.each do |k, vv|
       next unless n[k].nil?
       vv.each do |v|
-        n.public_send(:"#{k}=", v)
+        n.public_send(:"#{k}=", v.is_a?(Time) ? v.getutc : v)
       end
     end
   end

@@ -16,10 +16,14 @@ class TestSuccessiveEdits < Fbe::Test
     fact._id = 19
     fact.status = 'draft'
     Fbe.overwrite(fact, 'status', 'ready', fb:)
-    stamp = Time.utc(2025, 1, 1, 12)
+    stamp = Time.new(2025, 1, 1, 12, 0, 0, '-05:00').freeze
     Fbe.overwrite(fact, { status: 'done', when: stamp, observations: [1, 3, 3] }, fb:)
     stored = fb.query('(eq _id 19)').each.first
     assert_equal([[stamp], [1, 3, 3], ['done']], %w[when observations status].map { |key| stored[key] })
+    later = Time.new(2025, 1, 2, 12, 0, 0, '-05:00').freeze
+    Fbe.overwrite(fact, 'when', later, fb:)
+    assert_equal([Time.utc(2025, 1, 2, 17)], fb.query('(eq _id 19)').each.first['when'])
+    assert_equal([-18_000, -18_000], [stamp.utc_offset, later.utc_offset])
   end
 
   def test_no_op_deletions_in_a_caller_transaction
