@@ -1692,6 +1692,24 @@ class TestOcto < Fbe::Test
     assert_nil(o.last_response.rels[:last])
   end
 
+  def test_follows_the_last_manual_commit_page
+    client = Fbe.octo(loog: Loog::NULL, global: {}, options: Judges::Options.new({ 'testing' => true }))
+    repo = 'sample/project'
+    commits = client.commits(repo).map(&:sha)
+    client.with_disable_auto_paginate do |octo|
+      assert_equal([commits.first], octo.commits(repo, per_page: 1).map(&:sha))
+      links = octo.last_response.rels
+      assert_equal([commits.last], links.fetch(:last).get.data.map(&:sha))
+      assert_equal([commits.last], links.fetch(:next).get.data.map(&:sha))
+      assert_equal([commits.last], octo.commits(repo, 'page' => '2', 'per_page' => '1').map(&:sha))
+      assert_equal([commits.first], octo.last_response.rels.fetch(:prev).get.data.map(&:sha))
+      octo.issue(repo, 42)
+      assert_empty(octo.last_response.rels)
+      assert_empty(octo.commits(repo, page: 10**30, per_page: 1))
+      assert_empty(octo.last_response.rels)
+    end
+  end
+
   def test_fake_get
     o = Fbe.octo(loog: Loog::NULL, global: {}, options: Judges::Options.new({ 'testing' => true }))
     assert_equal({}, o.get('/user'))
