@@ -10,6 +10,21 @@ require_relative '../../lib/fbe/overwrite'
 require_relative '../test__helper'
 
 class TestSuccessiveEdits < Fbe::Test
+  def test_no_op_deletions_in_a_caller_transaction
+    fb = Factbase.new
+    fact = fb.insert
+    fact.serial = 19
+    fact.status = 'draft'
+    fact.temporary = 'remove'
+    Fbe.delete(fact, 'temporary', fb:, id: 'serial')
+    Fbe.overwrite(fact, 'status', 'ready', fb:, fid: 'serial')
+    fb.txn do |transaction|
+      assert_nil(Fbe.delete(fact, 'temporary', fb: transaction, id: 'serial'))
+      assert_nil(Fbe.delete_one(fact, 'status', 'draft', fb: transaction, id: 'serial'))
+    end
+    assert_equal(['ready'], fb.query('(eq serial 19)').each.first['status'])
+  end
+
   def test_keeps_previous_edits_when_reusing_a_reference
     fb = Factbase.new
     fact = fb.insert

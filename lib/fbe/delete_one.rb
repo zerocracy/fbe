@@ -25,14 +25,14 @@ def Fbe.delete_one(fact, prop, value, fb: Fbe.fb, id: '_id')
   i = fact[id]
   raise(Fbe::Error, "There is no #{id.inspect} in the fact") if i.nil?
   i = i.first
+  return unless Array(stored(fact, id, fb)[prop]).include?(value)
   fb.txn do |fbt|
     fact = stored(fact, id, fbt)
     before = {}
     fact.all_properties.each do |k|
       before[k] = fact[k]
     end
-    next unless before[prop]
-    nv = before[prop].dup
+    nv = Array(before[prop]).dup
     at = nv.index(value)
     next if at.nil?
     nv.delete_at(at)

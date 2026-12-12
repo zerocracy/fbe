@@ -29,6 +29,8 @@ def Fbe.delete(fact, *props, fb: Fbe.fb, id: '_id') # rubocop:disable Metrics/Cy
   i = fact[id]
   raise(Fbe::Error, "There is no #{id.inspect} in the fact") if i.nil?
   i = i.first
+  current = stored(fact, id, fb)
+  return if props.none? { |k| current[k] }
   fb.txn do |fbt|
     fact = stored(fact, id, fbt)
     next if props.all? { |k| fact[k].nil? }
