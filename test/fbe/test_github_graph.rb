@@ -485,6 +485,42 @@ class TestGitHubGraph < Fbe::Test
     assert_equal(42, graph.total_commits('foo', 'bar', 'main'))
   end
 
+  def test_skips_null_review_threads
+    graph = Fbe::Graph.new(token: 'test')
+    thread = { 'id' => 'thread', 'isResolved' => true }
+    graph.define_singleton_method(:query) do |_query|
+      { 'repository' => { 'pullRequest' => { 'reviewThreads' => { 'nodes' => [nil, thread] } } } }
+    end
+    assert_equal([thread], graph.resolved_conversations('foo', 'bar', 5))
+  end
+
+  def test_discovers_pulls_with_real_reviews
+    graph = Fbe::Graph.new(token: 'test')
+    time = '2026-05-01T13:00:00Z'
+    pulls = [
+      { 'updatedAt' => time, 'number' => 1, 'timelineItems' => { 'nodes' => [nil] } },
+      { 'updatedAt' => time, 'number' => 2, 'timelineItems' => { 'nodes' => [{ 'id' => 'review' }] } }
+    ]
+    graph.define_singleton_method(:query) do |_query|
+      page = { 'hasNextPage' => true, 'endCursor' => 'next' }
+      { 'repository' => { 'pullRequests' => { 'nodes' => pulls, 'pageInfo' => page } } }
+    end
+    found = graph.pull_requests_with_reviews('foo', 'bar', Time.utc(2026, 5, 1))
+    assert_equal([2], found['pulls_with_reviews'].map { |pull| pull['number'] })
+    assert(found['has_next_page'])
+    assert_equal('next', found['next_cursor'])
+  end
+
+  def test_reads_reviews_around_null_nodes
+    graph = Fbe::Graph.new(token: 'test')
+    review = { 'id' => 'review', 'submittedAt' => '2026-05-01T13:00:00Z' }
+    graph.define_singleton_method(:query) do |_query|
+      { 'repository' => { 'pr_2' => { 'number' => 2, 'reviews' => { 'nodes' => [nil, review] } } } }
+    end
+    found = graph.pull_request_reviews('foo', 'bar', pulls: [[2, nil]])
+    assert_equal(['review'], found.first['reviews'].map { |item| item['id'] })
+  end
+
   def test_real_total_commits_raises_when_repo_not_found
     WebMock.disable_net_connect!
     graph = Fbe::Graph.new(token: 'test')

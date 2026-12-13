@@ -128,7 +128,7 @@ class Fbe::Graph # rubocop:disable Metrics/ClassLength
       break unless page.dig('pageInfo', 'hasNextPage')
       cursor = page.dig('pageInfo', 'endCursor')
     end
-    threads.filter_map { |thread| with_comments(thread) if thread['isResolved'] }
+    threads.compact.filter_map { |thread| with_comments(thread) if thread['isResolved'] }
   end
 
   # Gets the total number of commits in a branch.
@@ -361,7 +361,7 @@ class Fbe::Graph # rubocop:disable Metrics/ClassLength
     exhausted = !nodes.empty? && nodes.all? { Time.parse(_1['updatedAt']) < since }
     {
       'pulls_with_reviews' => nodes.filter_map do |pull|
-        next if pull.dig('timelineItems', 'nodes').empty?
+        next unless pull.dig('timelineItems', 'nodes').to_a.any?
         {
           'id' => pull['id'],
           'number' => pull['number']
@@ -437,7 +437,7 @@ class Fbe::Graph # rubocop:disable Metrics/ClassLength
         'id' => v['id'],
         'number' => v['number'],
         'reviews' => v.dig('reviews', 'nodes').filter_map do |r|
-          next if r['submittedAt'].nil?
+          next if r.nil? || r['submittedAt'].nil?
           {
             'id' => r['id'],
             'submitted_at' => Time.parse(r['submittedAt']),
