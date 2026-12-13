@@ -317,7 +317,7 @@ class Fbe::Iterate
           if @sorting
             values[repo] ||= @fb.query(@query).each(
               @fb, before: before[repo], repository: repo
-            ).filter_map { _1[@sorting]&.first }.tap(&:uniq!).sort!.each
+            ).filter_map { |f| f.public_send(@sorting) if f[@sorting] }.tap(&:uniq!).sort!.each
             begin
               values[repo].next
             rescue StopIteration

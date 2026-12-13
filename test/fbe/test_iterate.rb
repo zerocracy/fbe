@@ -55,6 +55,32 @@ class TestIterate < Fbe::Test
     assert_equal(1, fb.size)
   end
 
+  def test_sorts_and_resumes_using_projected_values
+    opts = Judges::Options.new(['repositories=foo/bar', 'testing=true'])
+    fb = Fbe.fb(fb: Factbase.new, global: {}, options: opts, loog: Loog::NULL)
+    [16, 11].each do |issue|
+      f = fb.insert
+      f.where = 'github'
+      f.repository = 7
+      f.number = 99
+      f.issue = issue
+    end
+    seen = []
+    2.times do
+      Fbe.iterate(fb:, loog: Loog::NULL, options: opts, global: {}) do
+        as('position')
+        by('(and (gt issue $before) (as number issue))')
+        sort_by('number')
+        over do |_, number|
+          seen << number
+          number
+        end
+      end
+    end
+    assert_equal([11, 16], seen)
+    assert_equal(16, fb.query('(eq what "iterate")').each.first.position)
+  end
+
   def test_many_repeats
     opts = Judges::Options.new(['repositories=foo/bar,foo/second', 'testing=true'])
     cycles = 0
