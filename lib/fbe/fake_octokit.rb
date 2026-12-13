@@ -1227,7 +1227,8 @@ class Fbe::FakeOctokit # rubocop:disable Metrics/ClassLength
     end
   end
 
-  def pull_request_comments(_name, _number)
+  def pull_request_comments(name, _number)
+    repo = name.is_a?(Integer) ? repository(name)[:full_name] : name
     [
       {
         pull_request_review_id: 2_227_372_510,
@@ -1243,7 +1244,7 @@ class Fbe::FakeOctokit # rubocop:disable Metrics/ClassLength
         created_at: '2024-08-08T09:41:46Z',
         updated_at: '2024-08-08T09:42:46Z',
         reactions: {
-          url: 'https://api.github.com/repos/zerocracy/baza/pulls/comments/1709082318/reactions',
+          url: "https://api.github.com/repos/#{repo}/pulls/comments/1709082318/reactions",
           total_count: 1
         },
         start_line: 'null',
@@ -1270,7 +1271,7 @@ class Fbe::FakeOctokit # rubocop:disable Metrics/ClassLength
         created_at: '2024-08-08T09:42:46Z',
         updated_at: '2024-08-08T09:42:46Z',
         reactions: {
-          url: 'https://api.github.com/repos/zerocracy/baza/pulls/comments/1709082319/reactions',
+          url: "https://api.github.com/repos/#{repo}/pulls/comments/1709082319/reactions",
           total_count: 1
         },
         start_line: 'null',
@@ -1350,9 +1351,10 @@ class Fbe::FakeOctokit # rubocop:disable Metrics/ClassLength
   end
 
   def issue_comment_reactions(name, comment)
+    repo = name.is_a?(Integer) ? repository(name)[:full_name] : name
     [
       {
-        id: name_to_number("#{name}/issues/comments/#{comment}/reactions/heart"),
+        id: name_to_number("#{repo}/issues/comments/#{comment}/reactions/heart"),
         user: {
           login: 'user',
           id: 8_086_956
@@ -1363,9 +1365,10 @@ class Fbe::FakeOctokit # rubocop:disable Metrics/ClassLength
   end
 
   def pull_request_review_comment_reactions(name, comment)
+    repo = name.is_a?(Integer) ? repository(name)[:full_name] : name
     [
       {
-        id: name_to_number("#{name}/pulls/comments/#{comment}/reactions/heart"),
+        id: name_to_number("#{repo}/pulls/comments/#{comment}/reactions/heart"),
         user: {
           login: 'user',
           id: 8_086_956
