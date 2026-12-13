@@ -13,6 +13,18 @@ require_relative '../test__helper'
 # Copyright:: Copyright (c) 2024-2026 Zerocracy
 # License:: MIT
 class TestGitHubGraph < Fbe::Test
+  def test_rejects_an_incomplete_repository_in_a_commit_batch
+    graph = Fbe::Graph.new(token: 'test')
+    graph.define_singleton_method(:query_with_partial_data) { |query| raise(RuntimeError, "Sent: #{query}") }
+    cases = [%w[foo bar], ['foo', nil, 'main'], ['foo', 'bar', '  '], %w[foo bar main other]]
+    [graph, Fbe::Graph::Fake.new].each do |client|
+      cases.each do |invalid|
+        error = assert_raises(Fbe::Error) { client.total_commits(repos: [%w[owner repo master], invalid]) }
+        assert_includes(error.message, 'repos[1]')
+      end
+    end
+  end
+
   def test_simple_use
     WebMock.disable_net_connect!
     global = {}

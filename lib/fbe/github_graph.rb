@@ -52,6 +52,20 @@ end
 # Copyright:: Copyright (c) 2024-2026 Zerocracy
 # License:: MIT
 class Fbe::Graph # rubocop:disable Metrics/ClassLength
+  # Validate the input shared by the real and the offline commit counters.
+  module Batch
+    private
+
+    def validate(repos)
+      repos.each_with_index do |row, index|
+        next if row.is_a?(Array) && row.size == 3 && row.all? { |item| item.is_a?(String) && !item.strip.empty? }
+        raise(Fbe::Error, "Expected owner, name and branch in repos[#{index}]: #{row.inspect}")
+      end
+    end
+  end
+
+  include Batch
+
   def initialize(token:, host: 'api.github.com')
     @token = token
     @host = host
@@ -159,6 +173,7 @@ class Fbe::Graph # rubocop:disable Metrics/ClassLength
     if (!owner.nil? || !name.nil? || !branch.nil?) && !repos.nil?
       raise(Fbe::Error, 'Need only owner, name and branch or repos')
     end
+    validate(repos) unless repos.nil?
     repos ||= [[owner, name, branch]]
     requests =
       repos.each_with_index.map do |(owner, name, branch), i|
@@ -761,6 +776,8 @@ class Fbe::Graph # rubocop:disable Metrics/ClassLength
   #   result = fake.total_commits('owner', 'repo', 'main')
   #   # => 1484 (always returns the same value)
   class Fake
+    include Batch
+
     # Ad hoc GraphQL queries have no fixed shape, so this fake cannot fabricate
     # a response that matches what a real {Fbe::Graph#query} would return.
     #
@@ -816,6 +833,7 @@ class Fbe::Graph # rubocop:disable Metrics/ClassLength
       if owner && name && branch
         1484
       else
+        validate(repos)
         repos.each_with_index.map do |(owner, name, branch), _i|
           {
             'owner' => owner,
