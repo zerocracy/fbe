@@ -1349,10 +1349,10 @@ class Fbe::FakeOctokit # rubocop:disable Metrics/ClassLength
     ]
   end
 
-  def issue_comment_reactions(_name, _comment)
+  def issue_comment_reactions(name, comment)
     [
       {
-        id: 248_923_574,
+        id: name_to_number("#{name}/issues/comments/#{comment}/reactions/heart"),
         user: {
           login: 'user',
           id: 8_086_956
@@ -1362,10 +1362,10 @@ class Fbe::FakeOctokit # rubocop:disable Metrics/ClassLength
     ]
   end
 
-  def pull_request_review_comment_reactions(_name, _comment)
+  def pull_request_review_comment_reactions(name, comment)
     [
       {
-        id: 248_923_574,
+        id: name_to_number("#{name}/pulls/comments/#{comment}/reactions/heart"),
         user: {
           login: 'user',
           id: 8_086_956
