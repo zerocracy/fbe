@@ -25,7 +25,9 @@ class Fbe::FakeOctokit::Sawyered < Module
     wrap = method(:resource)
     methods.each do |m|
       define_method(m) do |*args, **kwargs, &block|
-        wrap.call(super(*args, **kwargs, &block))
+        answer = super(*args, **kwargs, &block)
+        next answer unless answer.is_a?(Hash) || answer.is_a?(Array)
+        wrap.call(answer, @agent ||= Sawyer::Agent.new('https://api.github.com'))
       end
     end
   end
@@ -33,13 +35,14 @@ class Fbe::FakeOctokit::Sawyered < Module
   # Wraps one answer, and everything inside it.
   #
   # @param [Object] obj The answer of the fake
+  # @param [Sawyer::Agent] agent The agent shared by resources from this client
   # @return [Object] The same, as an answer if it was a hash
-  def resource(obj)
+  def resource(obj, agent = Sawyer::Agent.new('https://api.github.com'))
     case obj
     when Hash
-      Fbe::FakeOctokit::Answer.new(Sawyer::Agent.new('https://api.github.com'), obj)
+      Fbe::FakeOctokit::Answer.new(agent, obj)
     when Array
-      obj.map { |o| resource(o) }
+      obj.map { |o| resource(o, agent) }
     else
       obj
     end
