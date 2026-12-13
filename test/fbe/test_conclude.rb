@@ -385,6 +385,22 @@ class TestConclude < Fbe::Test
     assert_equal(%w[a b c], n['tags'])
   end
 
+  def test_follows_a_repeated_name_once
+    fb = Factbase.new
+    before = fb.insert
+    before.source = 1
+    %w[red blue blue].each { |color| before.tags = color }
+    Fbe.conclude(fb:, judge: 'judge-x', loog: Loog::NULL, options: Judges::Options.new, global: {}) do
+      quota_unaware
+      on('(exists source)')
+      follow('tags tags')
+      draw do |fact, _prev|
+        fact.processed = 1
+      end
+    end
+    assert_equal(%w[red blue blue], fb.query('(exists processed)').each.first['tags'])
+  end
+
   def test_follow_honors_as_rewrite
     $fb = Factbase.new
     $global = {}
