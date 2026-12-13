@@ -38,16 +38,15 @@ def Fbe.regularly(area, p_every_days, p_since_days = nil, fb: Fbe.fb, judge: $ju
   pmp = fb.query("(and (eq what 'pmp') (eq area '#{area.gsub("'", "\\\\'")}'))").each.to_a
   interval = pmp.filter_map { |f| f[p_every_days]&.first }.first || 7
   recent = fb.query(
-    "(and
-      (eq what 'regularly')
-      (eq judge '#{judge.gsub("'", "\\\\'")}')
-      (gt when (minus (to_time (env 'TODAY' '#{Time.now.utc.iso8601}')) '#{(interval * 86_400).round} seconds')))"
-  ).each.first
+    "(agg
+      (and
+        (eq what 'regularly')
+        (eq judge '#{judge.gsub("'", "\\\\'")}')
+        (gt when (minus (to_time (env 'TODAY' '#{Time.now.utc.iso8601}')) '#{(interval * 86_400).round} seconds')))
+      (max when))"
+  ).one
   if recent
-    loog.info(
-      "#{judge} statistics were collected #{recent.when.ago} ago, " \
-      "skipping now (we run it every #{interval} days)"
-    )
+    loog.info("#{judge} statistics were collected #{recent.ago} ago, skipping now (we run it every #{interval} days)")
     return
   end
   loog.info("#{judge} statistics weren't collected for the last #{interval} days")
