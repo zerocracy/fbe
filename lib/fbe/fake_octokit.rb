@@ -971,7 +971,9 @@ class Fbe::FakeOctokit # rubocop:disable Metrics/ClassLength
     }
   end
 
-  def issue_timeline(_repo, _issue, _options = {})
+  def issue_timeline(repo, _issue, _options = {})
+    source = repository(repo)
+    scope = -> { { id: source[:id], full_name: source[:full_name].dup } }
     [
       {
         event: 'renamed',
@@ -979,10 +981,7 @@ class Fbe::FakeOctokit # rubocop:disable Metrics/ClassLength
           id: 888,
           login: 'torvalds'
         },
-        repository: {
-          id: name_to_number('yegor256/judges'),
-          full_name: 'yegor256/judges'
-        },
+        repository: scope.call,
         rename: {
           from: 'before',
           to: 'after'
@@ -995,10 +994,7 @@ class Fbe::FakeOctokit # rubocop:disable Metrics/ClassLength
           id: 888,
           login: 'torvalds'
         },
-        repository: {
-          id: name_to_number('yegor256/judges'),
-          full_name: 'yegor256/judges'
-        },
+        repository: scope.call,
         label: {
           name: 'bug'
         },
@@ -1011,10 +1007,7 @@ class Fbe::FakeOctokit # rubocop:disable Metrics/ClassLength
           id: 526_301,
           login: 'yegor256'
         },
-        repository: {
-          id: name_to_number('yegor256/judges'),
-          full_name: 'yegor256/judges'
-        },
+        repository: scope.call,
         created_at: random_time
       },
       {
@@ -1024,10 +1017,7 @@ class Fbe::FakeOctokit # rubocop:disable Metrics/ClassLength
           id: 526_301,
           login: 'yegor256'
         },
-        repository: {
-          id: name_to_number('yegor256/judges'),
-          full_name: 'yegor256/judges'
-        },
+        repository: scope.call,
         created_at: random_time
       }
     ]
