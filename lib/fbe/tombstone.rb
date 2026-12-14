@@ -17,7 +17,10 @@ require_relative 'overwrite'
 class Fbe::Tombstone
   # Ctor.
   # @param [Factbase] fb The factbase to use (defaults to Fbe.fb)
+  # @param [String, Symbol] fid The identifier property, separate from the issue ranges
+  # @raise [Fbe::Error] If the identifier would overwrite the issue ranges
   def initialize(fb: Fbe.fb, fid: '_id')
+    raise(Fbe::Error, "The 'issues' property cannot be the tombstone identifier") if fid.to_s == 'issues'
     @fb = fb
     @fid = fid
   end
