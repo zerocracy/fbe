@@ -667,7 +667,9 @@ class Fbe::Graph # rubocop:disable Metrics/ClassLength
       info = page['pageInfo'] || {}
       cursor = info['endCursor']
     end
-    thread.merge('comments' => comments.merge('nodes' => nodes, 'pageInfo' => info))
+    unique = nodes.compact
+    unique.uniq! { |comment| comment['id'] || comment.object_id }
+    thread.merge('comments' => comments.merge('nodes' => unique, 'pageInfo' => info))
   end
 
   # Creates or returns a cached GraphQL client instance.
