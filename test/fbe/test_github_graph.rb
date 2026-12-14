@@ -618,6 +618,64 @@ class TestGitHubGraph < Fbe::Test
     assert_equal('t1', result[0]['id'])
   end
 
+  def test_resolved_conversations_rejects_a_thread_cursor_cycle
+    graph = Fbe::Graph.new(token: 'test')
+    cursors = %w[A B A]
+    graph.define_singleton_method(:query) do |_qry|
+      info = { 'hasNextPage' => !cursors.empty?, 'endCursor' => cursors.shift }
+      { 'repository' => { 'pullRequest' => { 'reviewThreads' => { 'nodes' => [], 'pageInfo' => info } } } }
+    end
+    error = assert_raises(Fbe::Error) { graph.resolved_conversations('foo', 'bar', 42) }
+    assert_includes(error.message, 'cursor')
+    assert_empty(cursors)
+  end
+
+  def test_resolved_conversations_rejects_a_missing_comment_cursor
+    [nil, '', ' '].each do |cursor|
+      graph = Fbe::Graph.new(token: 'test')
+      info = { 'hasNextPage' => true, 'endCursor' => cursor }
+      node = { 'id' => 'T1', 'isResolved' => true, 'comments' => { 'nodes' => [], 'pageInfo' => info } }
+      queries = []
+      graph.define_singleton_method(:query) do |qry|
+        queries << qry
+        { 'repository' => { 'pullRequest' => { 'reviewThreads' => { 'nodes' => [node] } } } }
+      end
+      assert_raises(Fbe::Error) { graph.resolved_conversations('foo', 'bar', 42) }
+      assert_equal(1, queries.size)
+    end
+  end
+
+  def test_resolved_conversations_rejects_a_repeated_comment_cursor
+    graph = Fbe::Graph.new(token: 'test')
+    info = { 'hasNextPage' => true, 'endCursor' => 'C1' }
+    node = { 'id' => 'T1', 'isResolved' => true, 'comments' => { 'nodes' => [], 'pageInfo' => info } }
+    pages = [
+      { 'repository' => { 'pullRequest' => { 'reviewThreads' => { 'nodes' => [node] } } } },
+      { 'node' => { 'comments' => { 'nodes' => [{ 'id' => 'one' }], 'pageInfo' => info } } }
+    ]
+    graph.define_singleton_method(:query) { |_qry| pages.shift }
+    assert_raises(Fbe::Error) { graph.resolved_conversations('foo', 'bar', 42) }
+    assert_empty(pages)
+  end
+
+  def test_resolved_conversations_can_reuse_a_cursor_on_another_thread
+    graph = Fbe::Graph.new(token: 'test')
+    nodes =
+      %w[T1 T2].map do |id|
+        info = { 'hasNextPage' => true, 'endCursor' => 'C1' }
+        { 'id' => id, 'isResolved' => true, 'comments' => { 'nodes' => [], 'pageInfo' => info } }
+      end
+    pages = [
+      { 'repository' => { 'pullRequest' => { 'reviewThreads' => { 'nodes' => nodes } } } },
+      { 'node' => { 'comments' => { 'nodes' => [{ 'id' => 'one' }] } } },
+      { 'node' => { 'comments' => { 'nodes' => [{ 'id' => 'two' }] } } }
+    ]
+    graph.define_singleton_method(:query) { |_qry| pages.shift }
+    result = graph.resolved_conversations('foo', 'bar', 42)
+    assert_equal(%w[one two], result.map { |thread| thread.dig('comments', 'nodes', 0, 'id') })
+    assert_empty(pages)
+  end
+
   def test_real_resolved_conversations_returns_empty_when_no_nodes
     WebMock.disable_net_connect!
     graph = Fbe::Graph.new(token: 'test')
