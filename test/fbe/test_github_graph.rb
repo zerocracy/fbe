@@ -713,6 +713,17 @@ class TestGitHubGraph < Fbe::Test
     assert_equal(165, result['hoc'])
   end
 
+  def test_total_commits_pushed_keeps_the_changes_around_null_entries
+    graph = Fbe::Graph.new(token: 'test')
+    nodes = [{ 'additions' => 11 }, nil, { 'deletions' => 2 }].freeze
+    graph.define_singleton_method(:query) do |_qry|
+      history = { 'totalCount' => 3, 'nodes' => nodes }
+      { 'repository' => { 'defaultBranchRef' => { 'target' => { 'history' => history } } } }
+    end
+    result = graph.total_commits_pushed('foo', 'bar', Time.utc(2025))
+    assert_equal({ 'commits' => 3, 'hoc' => 13 }, result)
+  end
+
   def test_real_total_commits_pushed_returns_zero_for_repo_without_default_branch
     WebMock.disable_net_connect!
     graph = Fbe::Graph.new(token: 'test')
@@ -1143,6 +1154,25 @@ class TestGitHubGraph < Fbe::Test
       owner, name, Time.parse('2025-01-01T00:00:00Z'), till: Time.parse('2025-05-01T00:00:00Z')
     )
     assert_equal(1, result['releases'], "a release published after the till moment is counted, seed: #{seed}")
+  end
+
+  def test_total_releases_published_reads_past_a_null_page
+    graph = Fbe::Graph.new(token: 'test')
+    pages = [
+      [nil].freeze,
+      [nil, { 'isDraft' => true }, { 'isDraft' => false, 'publishedAt' => '2025-02-01T00:00:00Z' }].freeze
+    ]
+    queries = []
+    graph.define_singleton_method(:query) do |qry|
+      queries << qry
+      rows = pages.shift
+      info = { 'endCursor' => 'C1', 'hasNextPage' => !pages.empty? }
+      { 'repository' => { 'releases' => { 'nodes' => rows, 'pageInfo' => info } } }
+    end
+    counts = graph.total_releases_published('foo', 'bar', Time.utc(2025), till: Time.utc(2025, 3))
+    assert_equal(1, counts['releases'])
+    assert_equal(2, queries.size)
+    assert_includes(queries.last, 'after: "C1"')
   end
 
   def test_total_releases_published_reads_past_the_first_page
