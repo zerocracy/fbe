@@ -1840,6 +1840,37 @@ class TestOcto < Fbe::Test
     assert(o.remove_organization_membership('zerocracy', 'yegor256'))
   end
 
+  def test_fake_removal_is_visible_to_the_same_client_only
+    client = Fbe::FakeOctokit.new
+    options = { user: 'YEGOR256' }.freeze
+    assert(client.remove_organization_membership('ZeroCracy', options))
+    assert_equal(['objectionary'], client.organization_memberships.map { |item| item.dig(:organization, :login) })
+    assert_equal(2, Fbe::FakeOctokit.new.organization_memberships.size)
+    client.remove_organization_membership('objectionary', 'yegor256')
+    assert_empty(client.organization_memberships)
+  end
+
+  def test_fake_membership_recovers_with_its_original_identity
+    client = Fbe::FakeOctokit.new
+    client.remove_organization_membership('objectionary')
+    membership = client.update_organization_membership('Objectionary', state: 'active')
+    assert_equal(80_033_603, membership.dig(:organization, :id))
+    assert_equal('member', membership[:role])
+    membership[:organization][:login] = 'changed'
+    assert_equal(
+      %w[zerocracy objectionary],
+      client.organization_memberships.map { |item| item.dig(:organization, :login) }
+    )
+    assert_equal('admin', client.update_organization_membership('zerocracy')[:role])
+  end
+
+  def test_fake_removal_of_another_user_preserves_current_memberships
+    client = Fbe::FakeOctokit.new
+    client.remove_organization_membership('zerocracy', user: 'alice')
+    client.remove_organization_membership('objectionary', 'bob')
+    assert_equal(2, client.organization_memberships.size)
+  end
+
   def test_fake_repository_workflow_runs
     o = Fbe.octo(loog: Loog::NULL, global: {}, options: Judges::Options.new({ 'testing' => true }))
     result = o.repository_workflow_runs('yegor256/test')

@@ -206,18 +206,23 @@ class Fbe::FakeOctokit # rubocop:disable Metrics/ClassLength
         },
         user: user(526_301)
       }
-    ]
+    ].reject { |item| @departures&.include?(item.dig(:organization, :login)) }
   end
 
   # Updates the authenticated user's organization membership.
   #
   # @param [String] org The organization name (e.g., 'zerocracy')
-  # @param [Hash] _options Additional options (typically includes :state to update membership state)
+  # @param [Hash] options Membership state and optional target user
   # @return [Hash] Updated membership information
   # @example
   #   fake_client = Fbe::FakeOctokit.new
   #   fake_client.update_organization_membership('zerocracy', state: 'active')
-  def update_organization_membership(org, _options = {})
+  def update_organization_membership(org, options = {})
+    if (options[:user] || options['user'] || 'yegor256').to_s.casecmp?('yegor256')
+      @departures&.delete(org.downcase)
+      existing = organization_memberships.find { |item| item.dig(:organization, :login).casecmp?(org) }
+      return existing if existing
+    end
     {
       url: "https://api.github.com/orgs/#{org}/memberships/yegor256",
       state: 'active',
@@ -254,14 +259,19 @@ class Fbe::FakeOctokit # rubocop:disable Metrics/ClassLength
 
   # Removes a user from an organization.
   #
-  # @param [String] _org The organization name (e.g., 'zerocracy')
-  # @param [String] _user The user login (not used in this mock implementation)
+  # @param [String] org The organization name (e.g., 'zerocracy')
+  # @param [String, Hash, nil] target The login or options with a user, defaulting to the current account
   # @return [Boolean] Returns true when successful (204 No Content in actual API)
   # @example
   #   fake_client = Fbe::FakeOctokit.new
   #   fake_client.remove_organization_membership('zerocracy') #=> true
   # rubocop:disable-next Naming/PredicateMethod
-  def remove_organization_membership(_org, _user = nil)
+  def remove_organization_membership(org, target = nil)
+    login = target.is_a?(Hash) ? target[:user] || target['user'] : target
+    if login.nil? || login.to_s.casecmp?('yegor256')
+      @departures ||= Set.new
+      @departures << org.downcase
+    end
     true
   end
 
