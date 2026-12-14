@@ -724,6 +724,29 @@ class TestGitHubGraph < Fbe::Test
     assert_equal(0, result['hoc'])
   end
 
+  def test_rejects_partial_metrics_when_the_default_branch_disappears
+    graph = Fbe::Graph.new(token: 'test')
+    history = {
+      'totalCount' => 101,
+      'nodes' => [{ 'oid' => 'abc', 'additions' => 8, 'deletions' => 5 }],
+      'pageInfo' => { 'endCursor' => 'next', 'hasNextPage' => true }
+    }
+    [nil, { 'target' => nil }, { 'target' => { 'history' => nil } }].each do |missing|
+      pages = [
+        { 'repository' => { 'defaultBranchRef' => { 'target' => { 'history' => history } } } },
+        { 'repository' => { 'defaultBranchRef' => missing } }
+      ]
+      error =
+        assert_raises(Fbe::Error) do
+          graph.stub(:query, ->(_qry) { pages.shift }) do
+            graph.total_commits_pushed('foo', 'bar', Time.utc(2025))
+          end
+        end
+      assert_includes(error.message, 'foo/bar')
+      assert_empty(pages)
+    end
+  end
+
   def test_real_total_commits_pushed_raises_when_repo_not_found
     WebMock.disable_net_connect!
     graph = Fbe::Graph.new(token: 'test')
