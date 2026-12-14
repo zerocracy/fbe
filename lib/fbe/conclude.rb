@@ -289,7 +289,7 @@ class Fbe::Conclude
       rewritten = prev.public_send(follow)
       values = [rewritten] if values.first != rewritten || @query.match?(/\(as\s+#{Regexp.escape(key)}\s/)
       values.each do |v|
-        fact.public_send(:"#{follow}=", v)
+        fact.public_send(:"#{follow}=", v.dup)
       end
     end
     r = yield(fact, prev)
