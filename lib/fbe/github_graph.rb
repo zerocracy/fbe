@@ -729,7 +729,8 @@ class Fbe::Graph # rubocop:disable Metrics/ClassLength
         loop do
           begin
             response = @http.request(request)
-            return response unless readable && response.is_a?(Net::HTTPServerError) && attempts < 4
+            transient = response.is_a?(Net::HTTPServerError) || response.is_a?(Net::HTTPRequestTimeout)
+            return response unless readable && transient && attempts < 4
           rescue Net::OpenTimeout, Net::ReadTimeout, Net::WriteTimeout
             raise unless readable && attempts < 4
           end
