@@ -26,6 +26,7 @@ require_relative '../fbe'
 # @param [Judges::Options] options The options coming from the +judges+ tool
 # @param [Loog] loog The logging facility
 # @return [Factbase] The global factbase
+# @raise [ArgumentError] If the job ID is not a decimal integer
 # @raise [Fbe::Error] If the +global+ already caches a factbase built from another +fb+
 def Fbe.fb(fb: $fb, global: $global, options: $options, loog: $loog) # rubocop:disable Metrics/AbcSize
   raise(Fbe::Error, 'The fb is nil') if fb.nil?
@@ -34,12 +35,15 @@ def Fbe.fb(fb: $fb, global: $global, options: $options, loog: $loog) # rubocop:d
   raise(Fbe::Error, 'The $loog is not set') if loog.nil?
   global[:mutex] ||= Mutex.new
   global[:mutex].synchronize do
-    if global[:fb].nil?
-      global[:fb_origin] = fb
-    elsif !fb.equal?(global[:fb]) && !fb.equal?(global[:fb_origin])
-      raise(Fbe::Error, 'The global already has a factbase built from another fb')
+    if global[:fb]
+      unless fb.equal?(global[:fb]) || fb.equal?(global[:fb_origin])
+        raise(Fbe::Error, 'The global already has a factbase built from another fb')
+      end
+      next global[:fb]
     end
-    global[:fb] ||=
+    job = Integer(options.job_id.to_s, 10) if options.job_id
+    global[:fb_origin] = fb
+    global[:fb] =
       begin
         rules = Dir.glob(File.join(File.join(__dir__, '../../rules'), '*.fe')).map { |f| File.read(f) }
         fbe = Factbase::Rules.new(
@@ -53,7 +57,7 @@ def Fbe.fb(fb: $fb, global: $global, options: $options, loog: $loog) # rubocop:d
             f._id = (max.nil? ? 0 : max) + 1
             f._time = Time.now
             f._version = [Factbase::VERSION, Judges::VERSION, options.action_version].compact.join('/')
-            f._job = Integer(options.job_id.to_s, 10) if options.job_id
+            f._job = job if job
           end
         Factbase::Impatient.new(
           Factbase::Logged.new(
