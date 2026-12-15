@@ -277,6 +277,23 @@ class TestIterate < Fbe::Test
     assert_equal('Query must be a String, while Integer provided', error.message)
   end
 
+  def test_requires_an_iteration_block
+    opts = Judges::Options.new(['repositories=foo/bar', 'testing=true'])
+    error =
+      assert_raises(Fbe::Error) do
+        Fbe.iterate(fb: Factbase.new, loog: Loog::NULL, options: opts, global: {})
+      end
+    assert_equal('A block is required by iterate', error.message)
+  end
+
+  def test_requires_an_over_block_even_if_the_query_finds_nothing
+    iterator = fresh_iterator
+    iterator.as('scan')
+    iterator.by('(agg (exists issue) (max issue))')
+    error = assert_raises(Fbe::Error) { iterator.over }
+    assert_equal('A block is required by over', error.message)
+  end
+
   def test_rejects_empty_query
     error = assert_raises(Fbe::Error) { fresh_iterator.by('') }
     assert_equal('Query cannot be empty', error.message)
