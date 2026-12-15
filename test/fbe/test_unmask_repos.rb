@@ -25,6 +25,13 @@ class TestUnmaskRepos < Fbe::Test
     refute_includes(list, 'zerocracy/datum')
   end
 
+  def test_excludes_a_repository_named_by_a_minus_mask
+    opts = Judges::Options.new({ 'testing' => true, 'repositories' => 'yegor256/*,-yegor256/judges' })
+    list = Fbe.unmask_repos(options: opts, global: {}, loog: Loog::NULL)
+    assert_includes(list, 'yegor256/factbase')
+    refute_includes(list, 'yegor256/judges')
+  end
+
   def test_iterates_them
     opts = Judges::Options.new({ 'testing' => true, 'repositories' => 'yegor256/tacit,zerocracy/*' })
     list = []
@@ -32,6 +39,25 @@ class TestUnmaskRepos < Fbe::Test
       list << n
     end
     assert_predicate(list.size, :positive?)
+  end
+
+  def test_stops_yielding_when_time_runs_out
+    opts = Judges::Options.new({ 'testing' => true, 'repositories' => 'foo/a,foo/b,foo/c', 'timeout' => 1 })
+    list = []
+    Fbe.unmask_repos(options: opts, global: {}, loog: Loog::NULL, kickoff: Time.now) do |n|
+      list << n
+      sleep(1)
+    end
+    assert_equal(1, list.size, "all of #{list} were yielded, while the time was over after the first one")
+  end
+
+  def test_refuses_a_missing_mask
+    assert_equal(
+      'Repositories mask is not specified',
+      assert_raises(Fbe::Error) do
+        Fbe.unmask_repos(options: Judges::Options.new({ 'testing' => true }), global: {}, loog: Loog::NULL)
+      end.message
+    )
   end
 
   def test_fails_on_broken_names
@@ -209,6 +235,48 @@ class TestUnmaskRepos < Fbe::Test
     assert_equal(['foo/bar'], list, 'the repo is not kept when the quota check itself is off-quota')
   end
 
+  def test_mask_to_regex_refuses_nil_mask
+    error = assert_raises(Fbe::Error) { Fbe.mask_to_regex(nil) }
+    assert_equal('The mask is nil', error.message)
+  end
+
+  def test_unmask_repos_refuses_nil_options
+    error = assert_raises(Fbe::Error) { Fbe.unmask_repos(options: nil, global: {}, loog: Loog::NULL) }
+    assert_equal('The $options is not set', error.message)
+  end
+
+  def test_unmask_repos_refuses_nil_global
+    opts = Judges::Options.new({ 'repositories' => 'zerocracy/fbe' })
+    error = assert_raises(Fbe::Error) { Fbe.unmask_repos(options: opts, global: nil, loog: Loog::NULL) }
+    assert_equal('The $global is not set', error.message)
+  end
+
+  def test_unmask_repos_refuses_nil_loog
+    opts = Judges::Options.new({ 'repositories' => 'zerocracy/fbe' })
+    error = assert_raises(Fbe::Error) { Fbe.unmask_repos(options: opts, global: {}, loog: nil) }
+    assert_equal('The $loog is not set', error.message)
+  end
+
+  def test_mask_to_regex_with_single_character_repo
+    regex = Fbe.mask_to_regex('zerocracy/a')
+    assert_match(regex, 'zerocracy/a')
+    refute_match(regex, 'zerocracy/ab')
+  end
+
+  def test_mask_to_regex_with_numbers_in_name
+    regex = Fbe.mask_to_regex('zerocracy/repo-42*')
+    assert_match(regex, 'zerocracy/repo-42')
+    assert_match(regex, 'zerocracy/repo-42-extra')
+    refute_match(regex, 'zerocracy/repo-43')
+  end
+
+  def test_mask_to_regex_with_dots_and_wildcard
+    regex = Fbe.mask_to_regex('zerocracy/repo.v1.*')
+    assert_match(regex, 'zerocracy/repo.v1.0')
+    assert_match(regex, 'zerocracy/repo.v1.patch')
+    refute_match(regex, 'zerocracy/repoXv1Y0')
+  end
+
   def test_live_usage
     skip('Run it only manually, since it touches GitHub API')
     opts = Judges::Options.new({ 'repositories' => 'zerocracy/*,-zerocracy/judges-action,zerocracy/datum' })
@@ -217,5 +285,53 @@ class TestUnmaskRepos < Fbe::Test
     assert_includes(list, 'zerocracy/pages-action')
     refute_includes(list, 'zerocracy/judges-action')
     refute_includes(list, 'zerocracy/datum')
+  end
+
+  def test_ignores_lone_negation_dash
+    opts = Judges::Options.new({ 'testing' => true, 'repositories' => 'yegor256/tacit, -' })
+    list = Fbe.unmask_repos(options: opts, global: {}, loog: Loog::NULL)
+    assert_includes(list, 'yegor256/tacit')
+  end
+
+  def test_ignores_lone_negation_dash_with_spaces
+    opts = Judges::Options.new({ 'testing' => true, 'repositories' => 'yegor256/tacit, -   ' })
+    list = Fbe.unmask_repos(options: opts, global: {}, loog: Loog::NULL)
+    assert_includes(list, 'yegor256/tacit')
+  end
+
+  def test_ignores_multiple_empty_negation_dashes
+    opts = Judges::Options.new({ 'testing' => true, 'repositories' => '-, yegor256/tacit, -  , -' })
+    list = Fbe.unmask_repos(options: opts, global: {}, loog: Loog::NULL)
+    assert_includes(list, 'yegor256/tacit')
+  end
+
+  def test_lone_negation_with_valid_exclusion_pattern
+    opts = Judges::Options.new(
+      {
+        'testing' => true,
+        'repositories' => 'yegor256/tacit, zerocracy/*, -, -zerocracy/judges-action'
+      }
+    )
+    list = Fbe.unmask_repos(options: opts, global: {}, loog: Loog::NULL)
+    assert_includes(list, 'yegor256/tacit')
+    refute_includes(list, 'zerocracy/judges-action')
+  end
+
+  def test_ignores_lone_negation_dash_with_tabs
+    opts = Judges::Options.new({ 'testing' => true, 'repositories' => "yegor256/tacit,\t-\t" })
+    list = Fbe.unmask_repos(options: opts, global: {}, loog: Loog::NULL)
+    assert_includes(list, 'yegor256/tacit')
+  end
+
+  def test_lone_negation_with_whitespace_around_valid_negation
+    opts = Judges::Options.new(
+      {
+        'testing' => true,
+        'repositories' => 'yegor256/tacit, zerocracy/*, -   , - zerocracy/judges-action '
+      }
+    )
+    list = Fbe.unmask_repos(options: opts, global: {}, loog: Loog::NULL)
+    assert_includes(list, 'yegor256/tacit')
+    refute_includes(list, 'zerocracy/judges-action')
   end
 end

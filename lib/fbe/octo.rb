@@ -170,10 +170,18 @@ def Fbe.octo(options: $options, global: $global, loog: $loog) # rubocop:disable 
                     end
                     .take(max)
                     .join("\n")
+                  quota =
+                    begin
+                      "#{@origin.rate_limit!.remaining} quota left"
+                    rescue Octokit::ServerError, Octokit::Unauthorized, Octokit::Forbidden,
+                           Faraday::ConnectionFailed, Faraday::TimeoutError => e
+                      @loog.warn("Failed to check GitHub API quota for the trace: #{e.message}")
+                      'quota unknown'
+                    end
                   @loog.info(
                     "GitHub API trace (#{grouped.count} URLs vs #{shown.count} requests, " \
                     "#{@trace.count - shown.count} fast ones skipped, " \
-                    "#{@origin.rate_limit!.remaining} quota left):\n#{message}"
+                    "#{quota}):\n#{message}"
                   )
                   @trace.clear
                 end
@@ -223,6 +231,9 @@ def Fbe.octo(options: $options, global: $global, loog: $loog) # rubocop:disable 
             rescue Octokit::NotFound, Octokit::Forbidden => e
               raise(Fbe::Error, "GitHub user ##{id} is not accessible: #{e.message}")
             end
+            def identity(name) # rubocop:disable Layout/EmptyLineBetweenDefs
+              repo_id_by_name(name)
+            end
             def repo_id_by_name(name) # rubocop:disable Layout/EmptyLineBetweenDefs
               raise(Fbe::Error, 'The name of the repo is nil') if name.nil?
               json = @origin.repository(name)
@@ -251,7 +262,7 @@ def Fbe.octo(options: $options, global: $global, loog: $loog) # rubocop:disable 
             # @example
             #   issue =
             #      Fbe.octo.with_disable_auto_paginate do |octo|
-            #        octo.list_issue('zerocracy/fbe', per_page: 1).first
+            #        octo.list_issues('zerocracy/fbe', per_page: 1).first
             #      end
             def with_disable_auto_paginate # rubocop:disable Layout/EmptyLineBetweenDefs
               ap = @origin.auto_paginate
@@ -265,7 +276,7 @@ def Fbe.octo(options: $options, global: $global, loog: $loog) # rubocop:disable 
         o =
           intercepted(o) do |e, m, args, _r|
             next unless e == :before
-            next if %i[off_quota? print_trace! rate_limit rate_limit!].include?(m)
+            next if %i[identity off_quota? print_trace! rate_limit rate_limit!].include?(m)
             next if m == :get && %w[/rate_limit rate_limit].include?(args.first)
             if Fbe::SEARCH_METHODS.include?(m)
               raise(Fbe::OffQuota, "We are off-quota on the search resource, can't do #{m}()") if
