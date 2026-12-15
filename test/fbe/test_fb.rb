@@ -15,6 +15,13 @@ require_relative '../test__helper'
 # Copyright:: Copyright (c) 2024-2026 Zerocracy
 # License:: MIT
 class TestFb < Fbe::Test
+  def test_promises_no_unique_id_it_can_not_check
+    assert_nil(
+      File.read(File.join(__dir__, '../../rules/basic.fe'))[/\(unique _id\)/],
+      'A rule sees one fact at a time, so it must not promise that an _id is unique'
+    )
+  end
+
   def test_simple
     $fb = Factbase.new
     $global = {}
@@ -25,6 +32,12 @@ class TestFb < Fbe::Test
     assert_equal(1, Fbe.fb.query('(exists bar)').each.to_a.size)
     stdout = $loog.to_s
     assert_includes(stdout, 'Inserted new fact #1', stdout)
+  end
+
+  def test_takes_the_timeout_of_the_judge
+    fb = Fbe.fb(fb: Factbase.new, global: {}, options: Judges::Options.new({ 'timeout' => 7 }), loog: Loog::NULL)
+    assert_kind_of(Factbase::Impatient, fb)
+    assert_in_delta(7.0, fb.instance_variable_get(:@timeout))
   end
 
   def test_refuses_another_fb_for_the_same_global
