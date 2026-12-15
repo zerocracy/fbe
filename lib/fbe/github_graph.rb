@@ -551,6 +551,7 @@ class Fbe::Graph # rubocop:disable Metrics/ClassLength
   # @return [Hash] A hash with total releases
   def total_releases_published(owner, name, since, till: Time.now)
     total = 0
+    seen = Set.new
     cursor = nil
     loop do
       after = "after: #{literal(cursor)}, " unless cursor.nil?
@@ -560,6 +561,7 @@ class Fbe::Graph # rubocop:disable Metrics/ClassLength
             repository(owner: #{literal(owner)}, name: #{literal(name)}) {
               releases(#{after}first: 25, orderBy: { field: CREATED_AT, direction: DESC }) {
                 nodes {
+                  id
                   isDraft
                   publishedAt
                 }
@@ -574,7 +576,12 @@ class Fbe::Graph # rubocop:disable Metrics/ClassLength
       ).to_h
       releases = result.dig('repository', 'releases', 'nodes')
       break if releases.nil? || releases.empty?
-      dates = releases.reject { _1['isDraft'] }.filter_map { _1['publishedAt'] && Time.parse(_1['publishedAt']) }
+      dates =
+        releases.filter_map do |release|
+          next if release['isDraft'] || !release['publishedAt']
+          next if release['id'] && !seen.add?(release['id'])
+          Time.parse(release['publishedAt'])
+        end
       total += dates.count { _1.between?(since, till) }
       break if releases.all? { _1['isDraft'] || (_1['publishedAt'] && Time.parse(_1['publishedAt']) < since) }
       break unless result.dig('repository', 'releases', 'pageInfo', 'hasNextPage')
