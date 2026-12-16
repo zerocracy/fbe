@@ -431,7 +431,9 @@ class Fbe::Graph # rubocop:disable Metrics/ClassLength
         }
       GRAPHQL
     ).to_h
-    result['repository'].filter_map do |_k, v|
+    repository = result['repository']
+    raise(Fbe::Error, "Repository '#{owner}/#{name}' not found") if repository.nil?
+    repository.filter_map do |_k, v|
       next if v.nil?
       {
         'id' => v['id'],
@@ -997,7 +999,7 @@ class Fbe::Graph # rubocop:disable Metrics/ClassLength
               'createdAt' => '2024-08-08T10:01:55Z'
             }
           ],
-          'pageInfo' => { 'endCursor' => nil, 'hasNextPage' => false }
+          'pageInfo' => { 'endCursor' => 'Y3Vyc29yOnYyOpHOZd8k6Q==', 'hasNextPage' => false }
         }
       }
     end
