@@ -33,11 +33,7 @@ class Fbe::Tombstone
       "(and (eq where '#{where}') (eq what 'tombstone') (eq repository #{repo}) (exists issues))"
     ).each.first
     return [] if f.nil?
-    f['issues'].flat_map do |ii|
-      a, b = ii.split('-').map { |i| Integer(i, 10) }
-      b = a if b.nil?
-      (a..b).to_a
-    end
+    f['issues'].flat_map { |text| range(text).to_a }
   end
 
   # Put it there.
@@ -97,15 +93,26 @@ class Fbe::Tombstone
     ).each.first
     return false if f.nil?
     return false if issue.empty?
-    issue.all? do |i|
-      f['issues'].any? do |ii|
-        a, b = ii.split('-').map { |i| Integer(i, 10) }
-        b.nil? ? a == i : (a..b).cover?(i)
-      end
-    end
+    return f['issues'].any? { |text| range(text).cover?(issue.first) } if issue.one?
+    covers?(f['issues'], issue.sort)
   end
 
   private
+
+  def covers?(stored, wanted)
+    at = 0
+    stored.map { |text| range(text) }.sort_by(&:begin).each do |span|
+      return false if wanted[at] < span.begin
+      at += 1 while at < wanted.size && span.cover?(wanted[at])
+      return true if at == wanted.size
+    end
+    false
+  end
+
+  def range(text)
+    a, b = text.split('-').map { |i| Integer(i, 10) }
+    a..(b || a)
+  end
 
   def numbers(issue)
     list = issue.is_a?(Array) ? issue : [issue]
