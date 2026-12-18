@@ -74,9 +74,9 @@ class Fbe::Award
     #
     # @return [String] The term as a string in S-expression format
     # @example
-    #   term.to_s #=> "(give (times loc 5) 'for LoC')"
+    #   term.to_s #=> '(give (times loc 5) "for LoC")'
     def to_s
-      "(#{@op} #{@operands.join(' ')})"
+      "(#{@op} #{@operands.map { |o| o.is_a?(String) ? o.inspect : o.to_s }.join(' ')})"
     end
 
     # Indicates whether the term is static.
