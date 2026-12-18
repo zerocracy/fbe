@@ -47,6 +47,7 @@ class Fbe::Middleware::RateLimit < Faraday::Middleware
   def call(env)
     took = nil
     if env.url.path == '/rate_limit'
+      return @app.call(env) unless env.method == :get
       @refresh.synchronize { handle_rate_limit_request(env) }
     else
       @lock.synchronize { took = track_request(env.url.path) }
