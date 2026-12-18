@@ -866,7 +866,7 @@ class Fbe::Graph # rubocop:disable Metrics/ClassLength
             'description' => 'A specific piece of work'
           },
           'prev_issue_type' => {
-            'id' => 'IT_kwDODJdQls4BmRE0',
+            'id' => 'IT_exampleQls4BmRE0',
             'name' => 'Bug',
             'description' => 'An unexpected problem or behavior'
           },
