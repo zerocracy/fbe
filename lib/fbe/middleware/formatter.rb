@@ -74,8 +74,8 @@ class Fbe::Middleware::Formatter < Faraday::Logging::Formatter
     http = http.dup
     http.request_body = encoded(http.request_body)
     http.response_body = encoded(http.response_body)
-    type = http.response_headers['content-type']&.downcase
-    if http.status == 403 && type&.start_with?('application/json')
+    type = http.response_headers['content-type'].to_s.partition(';').first.strip.downcase
+    if http.status == 403 && type.match?(%r{\A(?:application/json|[^/]+/[^/]+\+json)\z})
       msg =
         begin
           parsed = JSON.parse(http.response_body)
@@ -89,7 +89,7 @@ class Fbe::Middleware::Formatter < Faraday::Logging::Formatter
         return
       end
     end
-    if http.status >= 500 && type&.start_with?('text')
+    if http.status >= 500 && type.start_with?('text')
       error(
         [
           "#{http.method.upcase} #{apply_filters(http.url.to_s)} HTTP/1.1",
