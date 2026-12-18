@@ -17,6 +17,17 @@ require_relative 'answer'
 #
 # @note Every public method of {Fbe::FakeOctokit} goes through this
 class Fbe::FakeOctokit::Sawyered < Module
+  # Builds a client-local agent for traversing mock resources and their links.
+  #
+  # @return [Sawyer::Agent] An agent that never sends real HTTP requests
+  def self.agent
+    Sawyer::Agent.new(
+      'https://api.github.com',
+      links_parser: Sawyer::LinkParsers::Simple.new,
+      faraday: Faraday.new { |http| http.adapter(:test) }
+    )
+  end
+
   # Builds the module and puts a wrapper around each of the given methods.
   #
   # @param [Array<Symbol>] methods The methods to wrap
@@ -27,7 +38,7 @@ class Fbe::FakeOctokit::Sawyered < Module
       define_method(m) do |*args, **kwargs, &block|
         answer = super(*args, **kwargs, &block)
         next answer unless answer.is_a?(Hash) || answer.is_a?(Array)
-        wrap.call(answer, @agent ||= Sawyer::Agent.new('https://api.github.com'))
+        wrap.call(answer, @agent ||= Fbe::FakeOctokit::Sawyered.agent)
       end
     end
   end
@@ -37,7 +48,7 @@ class Fbe::FakeOctokit::Sawyered < Module
   # @param [Object] obj The answer of the fake
   # @param [Sawyer::Agent] agent The agent shared by resources from this client
   # @return [Object] The same, as an answer if it was a hash
-  def resource(obj, agent = Sawyer::Agent.new('https://api.github.com'))
+  def resource(obj, agent = Fbe::FakeOctokit::Sawyered.agent)
     case obj
     when Hash
       Fbe::FakeOctokit::Answer.new(agent, obj)
