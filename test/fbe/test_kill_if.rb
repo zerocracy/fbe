@@ -22,6 +22,34 @@ class TestKillIf < Fbe::Test
     assert_equal(1, fb.size, 'The other fact must stay')
   end
 
+  def test_refuses_to_delete_the_rejected_fact_with_the_same_identifier
+    fb = Factbase.new
+    51.times do |i|
+      fact = fb.insert
+      fact.code = i + 1
+      fact.keep = 0
+    end
+    other = fb.insert
+    other.code = 51
+    other.keep = 1
+    error =
+      assert_raises(Fbe::Error) do
+        Fbe.kill_if(fb.query('(always)').each.to_a, fb:, fid: 'code') { |f| f.keep.zero? }
+      end
+    assert_includes(error.message, 'code = 51')
+    assert_equal(52, fb.size)
+    assert_equal(1, fb.query('(eq keep 1)').each.count)
+  end
+
+  def test_refuses_a_collision_even_when_another_requested_id_is_absent
+    fb = Factbase.new
+    2.times { fb.insert._id = 17 }
+    absent = Factbase.new.insert
+    absent._id = 18
+    assert_raises(Fbe::Error) { Fbe.kill_if([fb.query('(always)').each.first, absent], fb:) }
+    assert_equal(2, fb.size)
+  end
+
   def test_deletes_a_few
     fb = Factbase.new
     f = fb.insert
