@@ -154,15 +154,17 @@ def Fbe.octo(options: $options, global: $global, loog: $loog) # rubocop:disable 
                     shown.group_by do |entry|
                       uri = URI.parse(entry[:url])
                       query = uri.query
-                      query = "?#{query.ellipsized(40)}" if query
+                      query = "?#{query}" if query
                       "#{uri.scheme}://#{uri.host}#{uri.path}#{query}"
                     end
                   message = grouped
                     .sort_by { |_path, entries| -entries.count }
                     .map do |path, entries|
+                      endpoint, query = path.split('?', 2)
                       [
                         '  ',
-                        path.gsub(%r{^https://api.github.com/}, '/'),
+                        endpoint.gsub(%r{^https://api.github.com/}, '/'),
+                        ("?#{query.ellipsized(40)}" if query),
                         ': ',
                         entries.count,
                         " (#{entries.sum { |e| e[:duration] }.seconds})"
@@ -174,7 +176,7 @@ def Fbe.octo(options: $options, global: $global, loog: $loog) # rubocop:disable 
                     begin
                       "#{@origin.rate_limit!.remaining} quota left"
                     rescue Octokit::ServerError, Octokit::Unauthorized, Octokit::Forbidden,
-                           Faraday::ConnectionFailed, Faraday::TimeoutError => e
+                      Faraday::ConnectionFailed, Faraday::TimeoutError => e
                       @loog.warn("Failed to check GitHub API quota for the trace: #{e.message}")
                       'quota unknown'
                     end
