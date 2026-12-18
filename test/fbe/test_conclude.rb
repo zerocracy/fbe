@@ -361,6 +361,28 @@ class TestConclude < Fbe::Test
     end
   end
 
+  def test_changes_to_followed_values_do_not_rewrite_the_source
+    fb = Factbase.new
+    source = fb.insert
+    source.name = +'original'
+    source.stamp = Time.utc(2025, 3, 4, 12)
+    Fbe.conclude(fb:, judge: 'judge-x', loog: Loog::NULL, options: Judges::Options.new, global: {}) do
+      quota_unaware
+      on('(exists name)')
+      follow('name stamp')
+      draw do |fact, _|
+        fact.name.replace('updated')
+        fact.stamp.localtime('+03:00')
+        fact.processed = 1
+      end
+    end
+    result = fb.query('(exists processed)').each.first
+    assert_equal('updated', result.name)
+    assert_equal(10_800, result.stamp.utc_offset)
+    assert_equal('original', source.name)
+    assert_predicate(source.stamp, :utc?)
+  end
+
   def test_follow_multivalued
     $fb = Factbase.new
     $global = {}
