@@ -22,7 +22,8 @@ require_relative 'over'
 # @param [Integer] slot Seconds a single iteration may need; the loop stops
 #   before starting a new one when less than this many seconds remain in the
 #   timeout (or lifetime) budget
-# @yield [Factbase::Fact] The fact
+# @yield The configuration block for the conclusion
+# @raise [Fbe::Error] If the configuration block is missing
 def Fbe.conclude(
   fb: Fbe.fb, judge: $judge, loog: $loog, options: $options, global: $global,
   epoch: $epoch || Time.now, kickoff: $kickoff || Time.now, slot: 1, &
@@ -32,6 +33,7 @@ def Fbe.conclude(
   raise(Fbe::Error, 'The $global is not set') if global.nil?
   raise(Fbe::Error, 'The $options is not set') if options.nil?
   raise(Fbe::Error, 'The $loog is not set') if loog.nil?
+  raise(Fbe::Error, 'A block is required by conclude') unless block_given?
   c = Fbe::Conclude.new(fb:, judge:, loog:, options:, global:, epoch:, kickoff:, slot:)
   c.instance_eval(&)
 end
@@ -159,7 +161,9 @@ class Fbe::Conclude
   #
   # @yield [Array<Factbase::Fact,Factbase::Fact>] New fact and seen fact
   # @return [Integer] The count of the facts processed
+  # @raise [Fbe::Error] If the drawing block is missing
   def draw(&)
+    raise(Fbe::Error, 'A block is required by draw') unless block_given?
     roll do |fbt, a|
       n = fbt.insert
       fill(n, a, &)
@@ -182,7 +186,9 @@ class Fbe::Conclude
   #
   # @yield [Factbase::Fact] The next fact found by the query
   # @return [Integer] The count of the facts processed
+  # @raise [Fbe::Error] If the processing block is missing
   def consider(&)
+    raise(Fbe::Error, 'A block is required by consider') unless block_given?
     roll do |_fbt, a|
       yield(a)
       nil
