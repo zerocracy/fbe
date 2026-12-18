@@ -1711,6 +1711,26 @@ class TestOcto < Fbe::Test
     assert_equal(3, result[:total_count])
   end
 
+  def test_fake_search_commits_matches_author_and_committer_logins
+    client = Fbe::FakeOctokit.new
+    result = client.search_commits('repo:zerocracy/judges-action author:Yegor257')
+    assert_equal(1, result[:total_count])
+    assert_equal(['yegor257'], result[:items].map { |item| item.dig(:author, :login) })
+    assert_equal('yegor258', client.search_commits('committer:"yegor258"')[:items].first.dig(:committer, :login))
+    assert_equal(1, client.search_commits('author:yegor256 committer:yegor256')[:total_count])
+    mismatch = client.search_commits('author:yegor256 committer:yegor257')
+    assert_empty(mismatch[:items])
+    assert_equal(0, mismatch[:total_count])
+  end
+
+  def test_fake_search_commits_matches_only_complete_qualifiers
+    client = Fbe::FakeOctokit.new
+    assert_empty(client.search_commits('author:yegor25')[:items])
+    assert_equal(3, client.search_commits('"author:yegor256"')[:total_count])
+    assert_equal(3, client.search_commits('author-name:Yegor')[:total_count])
+    assert_equal(3, client.search_commits('repo:zerocracy/judges-action')[:items].size)
+  end
+
   def test_fake_issue_timeline
     o = Fbe.octo(loog: Loog::NULL, global: {}, options: Judges::Options.new({ 'testing' => true }))
     events = o.issue_timeline('yegor256/test', 42)
