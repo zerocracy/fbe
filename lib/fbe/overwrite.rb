@@ -3,6 +3,7 @@
 # SPDX-FileCopyrightText: Copyright (c) 2024-2026 Zerocracy
 # SPDX-License-Identifier: MIT
 
+require 'factbase/term'
 require_relative '../fbe'
 require_relative 'fb'
 
@@ -38,6 +39,28 @@ require_relative 'fb'
 def Fbe.overwrite(fact, property_or_hash, values = nil, fb: Fbe.fb, fid: '_id') # rubocop:disable Metrics/AbcSize, Metrics/CyclomaticComplexity, Metrics/PerceivedComplexity
   raise(Fbe::Error, 'The fact is nil') if fact.nil?
   raise(Fbe::Error, 'The fb is nil') if fb.nil?
+  recreate =
+    lambda do |props|
+      id = fact[fid]&.first
+      raise(Fbe::Error, "There is no #{fid} in the fact, cannot use Fbe.overwrite") if id.nil?
+      fb.txn do |fbt|
+        deleted = fbt.query(Factbase::Term.new(:eq, [fid.to_sym, id])).delete!
+        raise(Fbe::Error, "No facts by #{fid} = #{id}") if deleted.zero?
+        raise(Fbe::Error, "#{deleted} facts share #{fid} = #{id}, cannot overwrite one of them") if deleted > 1
+        n = fbt.insert
+        f = n
+        while f.instance_variable_defined?(:@fact) || f.instance_variable_defined?(:@origin)
+          iv = f.instance_variable_defined?(:@fact) ? :@fact : :@origin
+          f = f.instance_variable_get(iv)
+        end
+        map = f.instance_variable_get(:@map)
+        %w[_id _time _version _job].each { |k| map.delete(k) if props.key?(k) }
+        props.each do |k, vv|
+          next unless n[k].nil?
+          vv.each { |v| n.public_send(:"#{k}=", v) }
+        end
+      end
+    end
   if property_or_hash.is_a?(Hash)
     changes = property_or_hash.transform_keys(&:to_s)
     before = {}
@@ -68,27 +91,7 @@ def Fbe.overwrite(fact, property_or_hash, values = nil, fb: Fbe.fb, fid: '_id') 
       end
       return
     end
-    id = fact[fid]&.first
-    raise(Fbe::Error, "There is no #{fid} in the fact, cannot use Fbe.overwrite") if id.nil?
-    fb.txn do |fbt|
-      deleted = fbt.query("(eq #{fid} #{id})").delete!
-      raise(Fbe::Error, "No facts by #{fid} = #{id}") if deleted.zero?
-      raise(Fbe::Error, "#{deleted} facts share #{fid} = #{id}, cannot overwrite one of them") if deleted > 1
-      n = fbt.insert
-      f = n
-      while f.instance_variable_defined?(:@fact) || f.instance_variable_defined?(:@origin)
-        iv = f.instance_variable_defined?(:@fact) ? :@fact : :@origin
-        f = f.instance_variable_get(iv)
-      end
-      map = f.instance_variable_get(:@map)
-      %w[_id _time _version _job].each { |k| map.delete(k) if before.key?(k) }
-      before.each do |k, vv|
-        next unless n[k].nil?
-        vv.each do |v|
-          n.public_send(:"#{k}=", v)
-        end
-      end
-    end
+    recreate.call(before)
     return
   end
   property = property_or_hash
@@ -106,27 +109,7 @@ def Fbe.overwrite(fact, property_or_hash, values = nil, fb: Fbe.fb, fid: '_id') 
   fact.all_properties.each do |k|
     before[k.to_s] = fact[k]
   end
-  id = fact[fid]&.first
-  raise(Fbe::Error, "There is no #{fid} in the fact, cannot use Fbe.overwrite") if id.nil?
-  fb.txn do |fbt|
-    deleted = fbt.query("(eq #{fid} #{id})").delete!
-    raise(Fbe::Error, "No facts by #{fid} = #{id}") if deleted.zero?
-    raise(Fbe::Error, "#{deleted} facts share #{fid} = #{id}, cannot overwrite one of them") if deleted > 1
-    n = fbt.insert
-    f = n
-    while f.instance_variable_defined?(:@fact) || f.instance_variable_defined?(:@origin)
-      iv = f.instance_variable_defined?(:@fact) ? :@fact : :@origin
-      f = f.instance_variable_get(iv)
-    end
-    map = f.instance_variable_get(:@map)
-    %w[_id _time _version _job].each { |k| map.delete(k) if before.key?(k) }
-    before[property.to_s] = values
-    before.each do |k, vv|
-      next unless n[k].nil?
-      vv.each do |v|
-        n.public_send(:"#{k}=", v)
-      end
-    end
-  end
+  before[property.to_s] = values
+  recreate.call(before)
   nil
 end
