@@ -1829,6 +1829,13 @@ class TestOcto < Fbe::Test
     assert_equal(2, mems.size)
   end
 
+  def test_fake_organization_memberships_filter_by_state
+    o = Fbe.octo(loog: Loog::NULL, global: {}, options: Judges::Options.new({ 'testing' => true }))
+    assert_empty(o.organization_memberships(state: 'pending'))
+    active = o.organization_memberships('state' => 'active')
+    assert_equal(%w[zerocracy objectionary], active.map { |membership| membership.organization.login })
+  end
+
   def test_fake_update_organization_membership
     o = Fbe.octo(loog: Loog::NULL, global: {}, options: Judges::Options.new({ 'testing' => true }))
     result = o.update_organization_membership('zerocracy')
