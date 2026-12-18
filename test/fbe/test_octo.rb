@@ -39,7 +39,42 @@ class TestOcto < Fbe::Test
     global = {}
     options = Judges::Options.new({ 'testing' => true })
     o = Fbe.octo(loog: Loog::NULL, global:, options:)
-    assert_equal(42, o.add_comment('foo/foo', 4, 'hello!')[:id])
+    comment = o.add_comment('foo/foo', 4, 'hello!')
+    assert_kind_of(Integer, comment[:id])
+    assert_equal('hello!', comment[:body])
+  end
+
+  def test_lists_posted_comments_on_their_own_issue
+    options = Judges::Options.new({ 'testing' => true })
+    client = Fbe.octo(loog: Loog::NULL, global: {}, options:)
+    repo = 'sample/project'
+    before = client.issue_comments(repo, 42).map(&:id)
+    added = %w[first second].map { |body| client.add_comment(repo, 42, body) }
+    assert_equal(%w[first second], added.map(&:body))
+    ids = added.map(&:id)
+    assert_operator(ids.first, :>, before.max)
+    assert_operator(ids.last, :>, ids.first)
+    listed = client.issue_comments(repo.upcase, '42')
+    assert_equal(before + ids, listed.map(&:id))
+    assert_equal(%w[first second], listed.last(2).map!(&:body))
+    assert_equal(before.size + 2, client.issue(repo, 42).comments)
+    other = client.add_comment('sample/other', 42, 'elsewhere')
+    refute_includes(ids, other.id)
+    assert_equal(before + [other.id], client.issue_comments('sample/other', 42).map(&:id))
+    assert_equal(before, client.issue_comments(repo, 43).map(&:id))
+    fresh = Fbe.octo(loog: Loog::NULL, global: {}, options:)
+    assert_equal(before, fresh.issue_comments(repo, 42).map(&:id))
+  end
+
+  def test_returns_issue_links_for_posted_and_listed_comments
+    client = Fbe.octo(loog: Loog::NULL, global: {}, options: Judges::Options.new({ 'testing' => true }))
+    repo = 'sample/project'
+    posted = client.add_comment(repo, 42, 'new')
+    entry = client.issue_comments(repo, 42).last
+    assert_equal("https://api.github.com/repos/#{repo}/issues/42", posted.issue_url)
+    assert_equal("https://github.com/#{repo}/issues/42#issuecomment-#{posted.id}", posted.html_url)
+    assert_equal(posted.issue_url, entry.issue_url)
+    assert_equal(posted.html_url, entry.html_url)
   end
 
   def test_give_repo_a_star
