@@ -43,7 +43,10 @@ Fbe::SEARCH_METHODS = %i[
 # @option options [String] :github_token GitHub API token for authentication
 # @option options [Boolean] :testing When true, uses FakeOctokit for testing
 # @option options [String] :sqlite_cache Path to SQLite cache file for HTTP responses
-# @option options [Integer] :sqlite_cache_maxsize Maximum size of SQLite cache in bytes (default: 10MB)
+# @option options [Integer, String] :sqlite_cache_maxsize Maximum SQLite cache size in bytes
+#   or a Filesize string such as '10M' (default: '100M', 100,000,000 bytes)
+# @option options [Integer, String] :sqlite_cache_maxvsize Maximum cached value size in bytes
+#   or a Filesize string such as '50K' (default: '100K', 100,000 bytes)
 # @param [Hash] global Hash of global options
 # @param [Loog] loog Logging facility
 # @return [Hash] Usually returns a JSON, as it comes from the GitHub API
@@ -106,8 +109,8 @@ def Fbe.octo(options: $options, global: $global, loog: $loog) # rubocop:disable 
               builder.use(Fbe::Middleware::RateLimit, limits)
               builder.use(Fbe::Middleware::Trace, trace, ignores: [:fresh], mutex:)
               if options.sqlite_cache
-                maxsize = Integer(Filesize.from(options.sqlite_cache_maxsize || '100M'))
-                maxvsize = Integer(Filesize.from(options.sqlite_cache_maxvsize || '100K'))
+                maxsize = Integer(Filesize.from((options.sqlite_cache_maxsize || '100M').to_s))
+                maxvsize = Integer(Filesize.from((options.sqlite_cache_maxvsize || '100K').to_s))
                 minage = options.sqlite_cache_min_age.nil? ? nil : Integer(options.sqlite_cache_min_age.to_s, 10)
                 store = Fbe::Middleware::SqliteStore.new(
                   options.sqlite_cache, Fbe::VERSION, loog:, maxsize:, maxvsize:, ttl: 24, cache_min_age: minage

@@ -1280,6 +1280,32 @@ class TestOcto < Fbe::Test
     assert_includes(output, 'GitHub API trace')
   end
 
+  {
+    integer_maxsize: [{ 'sqlite_cache_maxsize' => 10_000_000 }, 10_000_000, 100_000],
+    integer_maxvsize: [{ 'sqlite_cache_maxvsize' => 50_000 }, 100_000_000, 50_000],
+    numeric_strings: [{ 'sqlite_cache_maxsize' => '10000000', 'sqlite_cache_maxvsize' => '50000' }, 10_000_000, 50_000],
+    filesize_strings: [{ 'sqlite_cache_maxsize' => '10M', 'sqlite_cache_maxvsize' => '50K' }, 10_000_000, 50_000],
+    defaults: [{}, 100_000_000, 100_000]
+  }.each do |name, (sizes, maxsize, maxvsize)|
+    define_method("test_sqlite_cache_sizes_with_#{name}") do
+      Dir.mktmpdir do |dir|
+        options = Judges::Options.new(sizes.merge('sqlite_cache' => File.join(dir, 'cache.db'), 'github_token' => ''))
+        constructor = Fbe::Middleware::SqliteStore.method(:new)
+        store = nil
+        factory =
+          lambda do |*args, **kwargs|
+            assert_equal(maxsize, kwargs[:maxsize])
+            assert_equal(maxvsize, kwargs[:maxvsize])
+            store = constructor.call(*args, **kwargs)
+          end
+        Fbe::Middleware::SqliteStore.stub(:new, factory) do
+          refute_nil(Fbe.octo(loog: Loog::NULL, global: {}, options:))
+        end
+        refute_nil(store, 'SQLite cache must be configured')
+      end
+    end
+  end
+
   def test_works_via_sqlite_store
     WebMock.disable_net_connect!
     stub_request(:get, 'https://api.github.com/rate_limit').to_return(
