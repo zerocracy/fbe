@@ -113,4 +113,23 @@ class TestJustOne < Fbe::Test
     assert_equal('sample \"quoted\" value', fact.tag)
     assert_equal(99, fact.num)
   end
+
+  def test_deduplicates_strings_with_backslashes_and_quotes
+    fb = Factbase.new
+    samples = ['folder\\name', 'trailing\\', "it\\'s\\a\"b"]
+    samples.each do |val|
+      first =
+        Fbe.just_one(fb:) do |f|
+          f.what = 'escape'
+          f.path = val
+        end
+      second =
+        Fbe.just_one(fb:) do |f|
+          f.what = 'escape'
+          f.path = val
+        end
+      assert_equal(first.path, second.path)
+    end
+    assert_equal(samples.size, fb.size)
+  end
 end
