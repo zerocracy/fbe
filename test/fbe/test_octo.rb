@@ -1705,6 +1705,24 @@ class TestOcto < Fbe::Test
     assert_predicate(json.dig(:resources, :search, :remaining), :positive?)
   end
 
+  def test_fake_commit_search_returns_the_requested_repository
+    client = Fbe::FakeOctokit.new
+    %w[zerocracy/fbe yegor256/test].each do |slug|
+      found = client.search_commits("author-date:>2024-01-01 repo:#{slug}")
+      assert_equal(3, found[:total_count])
+      expected = client.repository(slug)
+      found[:items].each do |item|
+        repo = item[:repository]
+        assert_equal(slug, repo[:full_name])
+        assert_equal(slug.split('/').last, repo[:name])
+        assert_equal(expected[:id], repo[:id])
+        assert_equal(expected[:owner][:login], repo[:owner][:login])
+        assert_equal(expected[:owner][:id], repo[:owner][:id])
+      end
+    end
+    assert_equal('zerocracy/judges-action', client.search_commits('docs').dig(:items, 0, :repository, :full_name))
+  end
+
   def test_fake_search_commits
     o = Fbe.octo(loog: Loog::NULL, global: {}, options: Judges::Options.new({ 'testing' => true }))
     result = o.search_commits('repo:yegor256/test')
