@@ -174,7 +174,7 @@ def Fbe.octo(options: $options, global: $global, loog: $loog) # rubocop:disable 
                     begin
                       "#{@origin.rate_limit!.remaining} quota left"
                     rescue Octokit::ServerError, Octokit::Unauthorized, Octokit::Forbidden,
-                           Faraday::ConnectionFailed, Faraday::TimeoutError => e
+                      Faraday::ConnectionFailed, Faraday::TimeoutError => e
                       @loog.warn("Failed to check GitHub API quota for the trace: #{e.message}")
                       'quota unknown'
                     end
@@ -225,7 +225,11 @@ def Fbe.octo(options: $options, global: $global, loog: $loog) # rubocop:disable 
               raise(Fbe::Error, 'The ID of the user is nil') if id.nil?
               raise(Fbe::Error, 'The ID of the user must be an Integer') unless id.is_a?(Integer)
               json = @origin.user(id)
-              name = json[:login].downcase
+              login = json&.[](:login)
+              unless login.is_a?(String) && !login.strip.empty?
+                raise(Fbe::Error, "GitHub user ##{id} has no login")
+              end
+              name = login.downcase
               @loog.debug("GitHub user ##{id} has a name: @#{name}")
               name
             rescue Octokit::NotFound, Octokit::Forbidden => e
@@ -248,7 +252,11 @@ def Fbe.octo(options: $options, global: $global, loog: $loog) # rubocop:disable 
               raise(Fbe::Error, 'The ID of the repo is nil') if id.nil?
               raise(Fbe::Error, 'The ID of the repo must be an Integer') unless id.is_a?(Integer)
               json = @origin.repository(id)
-              name = json[:full_name].downcase
+              full = json&.[](:full_name)
+              unless full.is_a?(String) && !full.strip.empty?
+                raise(Fbe::Error, "GitHub repository ##{id} has no full_name")
+              end
+              name = full.downcase
               @loog.debug("GitHub repository ##{id} has a name: #{name}")
               name
             rescue Octokit::NotFound, Octokit::Forbidden => e

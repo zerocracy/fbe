@@ -115,6 +115,25 @@ class TestOcto < Fbe::Test
     assert_equal('dude56', nick)
   end
 
+  def test_missing_or_unusable_names_in_successful_lookups
+    WebMock.disable_net_connect!
+    stub_request(:get, 'https://api.github.com/rate_limit').to_return(
+      body: '{}', headers: { 'X-RateLimit-Remaining' => '222' }
+    )
+    [nil, '   ', 123].each_with_index do |value, idx|
+      id = 145 + idx
+      o = Fbe.octo(loog: Loog::NULL, global: {}, options: Judges::Options.new)
+      stub_request(:get, "https://api.github.com/user/#{id}").to_return(
+        body: { id:, login: value }.to_json, headers: { 'Content-Type' => 'application/json' }
+      )
+      stub_request(:get, "https://api.github.com/repositories/#{id}").to_return(
+        body: { id:, full_name: value }.to_json, headers: { 'Content-Type' => 'application/json' }
+      )
+      assert_match(/#{id}.*login/, assert_raises(Fbe::Error) { o.user_name_by_id(id) }.message)
+      assert_match(/#{id}.*full_name/, assert_raises(Fbe::Error) { o.repo_name_by_id(id) }.message)
+    end
+  end
+
   def test_user_name_by_id_raises_on_forbidden
     WebMock.disable_net_connect!
     stub_request(:get, 'https://api.github.com/rate_limit').to_return(
