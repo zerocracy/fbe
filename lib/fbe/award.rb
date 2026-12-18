@@ -232,11 +232,11 @@ class Fbe::Award
       when :if
         "if #{to_p(@operands[0])} then #{to_p(@operands[1])} else #{to_p(@operands[2])}"
       when :and
-        @operands.map { |o| to_p(o) }.join(' and ')
+        @operands.map { |o| clause(o) }.join(' and ')
       when :or
-        @operands.map { |o| to_p(o) }.join(' or ')
+        @operands.map { |o| clause(o) }.join(' or ')
       when :not
-        "not #{to_p(@operands[0])}"
+        "not #{clause(@operands[0])}"
       when :eq
         "#{to_p(@operands[0])} = #{to_p(@operands[1])}"
       when :lt
@@ -324,6 +324,14 @@ class Fbe::Award
       else
         any
       end
+    end
+
+    private
+
+    def clause(operand)
+      text = to_p(operand)
+      return text unless operand.is_a?(PTerm) && %i[and or].include?(operand.op) && operand.op != @op
+      "(#{text})"
     end
   end
 
