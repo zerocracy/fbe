@@ -142,6 +142,23 @@ class TestAward < Fbe::Test
     end
   end
 
+  def test_distinguishes_a_bonus_on_both_branches_from_one_on_the_else_branch
+    both = Fbe::Award.new('(award (give (plus (if (gt count 0) 2 3) 5) "bonus"))')
+    last = Fbe::Award.new('(award (give (if (gt count 0) 2 (plus 3 5)) "bonus"))')
+    assert_equal(7, both.bill(count: 1).points)
+    assert_equal(2, last.bill(count: 1).points)
+    refute_equal(both.bylaw.markdown, last.bylaw.markdown)
+    assert_includes(both.bylaw.markdown, '(if _count_ > **0** then **2** else **3**) + **5**')
+    assert_includes(last.bylaw.markdown, 'award if _count_ > **0** then **2** else **3** + **5**')
+  end
+
+  def test_groups_a_conditional_before_comparing_its_result
+    award = Fbe::Award.new('(award (give (if (gt (if (eq count 1) 8 1) 3) 9 0) "bonus"))')
+    assert_equal(9, award.bill(count: 1).points)
+    assert_equal(0, award.bill(count: 2).points)
+    assert_includes(award.bylaw.markdown, 'if (if _count_ = **1** then **8** else **1**) > **3**')
+  end
+
   def test_renders_each_operator_in_the_bylaw
     {
       '(lt a 5)' => '_a_ < **5**',
