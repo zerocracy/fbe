@@ -105,4 +105,41 @@ class TestDeleteOne < Fbe::Test
     assert_equal(snapshot[:job], after._job)
     assert_equal([22], after['bar'])
   end
+
+  def test_deletes_one_with_string_id_containing_spaces_and_quotes
+    fb = Factbase.new
+    f = fb.insert
+    key = "a \"b\" 'c' \\ d\\"
+    f.key = key
+    f.bar = 11
+    f.bar = 22
+    Fbe.delete_one(f, 'bar', 11, fb:, id: 'key')
+    after = fb.query(Factbase::Term.new(:eq, [:key, key])).each.first
+    refute_nil(after)
+    assert_equal([22], after['bar'])
+  end
+
+  def test_deletes_one_with_time_id
+    fb = Factbase.new
+    f = fb.insert
+    at = Time.parse('2026-01-02 03:04:05 UTC')
+    f.at = at
+    f.bar = 11
+    f.bar = 22
+    Fbe.delete_one(f, 'bar', 11, fb:, id: 'at')
+    after = fb.query(Factbase::Term.new(:eq, [:at, at])).each.first
+    refute_nil(after)
+    assert_equal([22], after['bar'])
+  end
+
+  def test_raises_when_multiple_facts_share_custom_id
+    fb = Factbase.new
+    2.times do
+      f = fb.insert
+      f.key = 'dup value'
+      f.bar = 11
+    end
+    target = fb.query('(eq key "dup value")').each.first
+    assert_raises(Fbe::Error) { Fbe.delete_one(target, 'bar', 11, fb:, id: 'key') }
+  end
 end
