@@ -42,6 +42,22 @@ class TestBylaws < Fbe::Test
     end
   end
 
+  def test_size_bonus_just_above_the_contribution_bonus_floor
+    award = Fbe::Award.new(Fbe.bylaws['code-contribution-was-rewarded'])
+    assert_equal(21, award.bill(hoc: 101, comments: 5, reviews: 1).points)
+  end
+
+  def test_second_size_penalty_above_the_contribution_reward_floor
+    award = Fbe::Award.new(Fbe.bylaws(love: 4)['code-contribution-was-rewarded'])
+    assert_equal(8, award.bill(hoc: 850, comments: 5, reviews: 1).points)
+  end
+
+  def test_contribution_bylaw_explains_the_recipient_and_second_size_penalty
+    markdown = Fbe::Award.new(Fbe.bylaws['code-contribution-was-rewarded']).bylaw.markdown
+    assert_includes(markdown, 'When a code contribution is made, the author receives a bonus')
+    assert_includes(markdown, 'deduct **16** points if more than **800**')
+  end
+
   def test_comments_penalty_counts_above_the_threshold
     a = Fbe::Award.new(Fbe.bylaws['code-contribution-was-rewarded'])
     assert_equal(
