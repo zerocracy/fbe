@@ -1857,6 +1857,28 @@ class TestOcto < Fbe::Test
     end
   end
 
+  def test_fake_closed_window_counts_only_matching_closures
+    client = Fbe::FakeOctokit.new
+    prefix = 'repo:foo/bar type:pr is:merged'
+    first = '2024-08-23T19:00:00Z'
+    later = '2024-08-23T19:00:01Z'
+    exact = client.search_issues("#{prefix} closed:#{first}..#{first}")
+    assert_equal(1, exact[:total_count])
+    assert_equal(10, exact[:items].first[:number])
+    outside = client.search_issues("#{prefix} closed:#{later}..2024-08-24T19:00:00Z")
+    assert_equal(0, outside[:total_count])
+    assert_empty(outside[:items])
+    issue = client.search_issues('type:issue closed:2024-08-24..2024-08-24')
+    assert_equal(1, issue[:total_count])
+    old = client.search_issues('type:pr is:unmerged closed:2024-08-01..2024-08-23')
+    assert_equal(0, old[:total_count])
+    assert_empty(old[:items])
+    assert_equal(0, client.search_issues("type:issue closed:*..#{first}")[:total_count])
+    assert_equal(2, client.search_issues("type:pr closed:#{later}..*")[:total_count])
+    assert_equal(1, client.search_issues("type:issue closed:*..#{first} OR state:open")[:total_count])
+    assert_equal(1, client.search_issues(%(type:issue "text closed:*..#{first} literal"))[:total_count])
+  end
+
   def test_fake_search_closes_every_item_of_a_closed_query
     found = Fbe::FakeOctokit.new.search_issues('repo:foo/bar type:issue closed:>2024-08-01')[:items]
     assert_empty(found.reject { |i| i[:state] == 'closed' && i[:closed_at].is_a?(Time) && i[:user] }, found.inspect)
