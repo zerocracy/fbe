@@ -1798,6 +1798,15 @@ class TestOcto < Fbe::Test
     assert_equal('heart', reactions[0][:content])
   end
 
+  def test_fake_compares_a_ref_with_itself
+    result = Fbe::FakeOctokit.new.compare('zerocracy/fbe', 'master', 'master')
+    assert_equal('identical', result.status)
+    assert_equal([0, 0, 0], [result.ahead_by, result.behind_by, result.total_commits])
+    assert_empty(result.commits)
+    assert_empty(result.files)
+    assert_equal(result.base_commit.sha, result.merge_base_commit.sha)
+  end
+
   def test_fake_compare
     o = Fbe.octo(loog: Loog::NULL, global: {}, options: Judges::Options.new({ 'testing' => true }))
     result = o.compare('yegor256/test', 'abc', 'def')
