@@ -404,6 +404,8 @@ class Fbe::FakeOctokit # rubocop:disable Metrics/ClassLength
   def release(url)
     tail = url.to_s[%r{/releases/(\d+)\z}, 1]
     n = tail.nil? ? nil : Integer(tail, 10)
+    @published ||= {}
+    published = @published[url.to_s.downcase] ||= random_time
     {
       id: n || name_to_number(url),
       url:,
@@ -413,8 +415,8 @@ class Fbe::FakeOctokit # rubocop:disable Metrics/ClassLength
       name: 'just a fake name',
       draft: false,
       prerelease: false,
-      created_at: random_time,
-      published_at: random_time,
+      created_at: published,
+      published_at: published,
       assets: []
     }
   end
