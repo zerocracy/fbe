@@ -861,11 +861,19 @@ class Fbe::FakeOctokit # rubocop:disable Metrics/ClassLength
     )
   end
 
-  def commits_since(repo, _since)
-    [
-      commit(repo, 'a1b2c3d4e5f6a1b2c3d4e5f6'),
-      commit(repo, 'a1b2c3d4e5fff1b2c3d4e5f6')
-    ]
+  # List fake commits at or after the given instant, newest first.
+  #
+  # @param [String] repo Repository name
+  # @param [Time, String, nil] since Inclusive lower bound, or nil to list all commits
+  # @return [Array<Hash>] Commits with stable committer timestamps for this client
+  def commits_since(repo, since)
+    cutoff = since.is_a?(String) ? Time.parse(since) : since
+    @epoch ||= Time.now.utc.floor
+    %w[a1b2c3d4e5f6a1b2c3d4e5f6 a1b2c3d4e5fff1b2c3d4e5f6].each_with_index.filter_map do |sha, index|
+      date = @epoch - ((index + 1) * 3600)
+      next if cutoff && date < cutoff
+      commit(repo, sha).to_attrs.merge(commit: { committer: { date: } })
+    end
   end
 
   def commit(_repo, sha)
@@ -880,13 +888,13 @@ class Fbe::FakeOctokit # rubocop:disable Metrics/ClassLength
   # Lists commits on a repository.
   #
   # @param [String] repo Repository name ('owner/repo')
-  # @param [Hash] _options Additional options (not used in mock, e.g. +per_page+)
+  # @param [Hash] options Optional +since+ bound for the commit list
   # @return [Array<Hash>] Array of commit hashes
   # @example
   #   client.commits('octocat/Hello-World', per_page: 1)
   #   # => [{:sha=>"a1b2c3d4e5f6a1b2c3d4e5f6", :stats=>{:total=>123}}]
-  def commits(repo, _options = {})
-    commits_since(repo, nil)
+  def commits(repo, options = {})
+    commits_since(repo, options[:since] || options['since'])
   end
 
   # Returns the last HTTP response, used to read pagination links.
