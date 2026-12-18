@@ -514,6 +514,60 @@ class TestConclude < Fbe::Test
     assert_equal(51, count)
   end
 
+  def test_rejects_draw_without_on
+    fb = Factbase.new
+    err =
+      assert_raises(Fbe::Error) do
+        Fbe.conclude(fb:, global: {}, options: Judges::Options.new, loog: Loog::NULL) do
+          draw do |_n, _a|
+            {}
+          end
+        end
+      end
+    assert_match(/Query is not set/, err.message)
+  end
+
+  def test_rejects_consider_without_on
+    fb = Factbase.new
+    err =
+      assert_raises(Fbe::Error) do
+        Fbe.conclude(fb:, global: {}, options: Judges::Options.new, loog: Loog::NULL) do
+          consider do |_n|
+            {}
+          end
+        end
+      end
+    assert_match(/Query is not set/, err.message)
+  end
+
+  def test_rejects_nil_query_in_on
+    fb = Factbase.new
+    err =
+      assert_raises(Fbe::Error) do
+        Fbe.conclude(fb:, global: {}, options: Judges::Options.new, loog: Loog::NULL) do
+          on(nil)
+          consider { {} }
+        end
+      end
+    assert_match(/Query is nil/, err.message)
+  end
+
+  def test_works_normally_after_on_is_called
+    fb = Factbase.new
+    f = fb.insert
+    f.what = 'ping'
+    count = 0
+    Fbe.conclude(fb:, global: {}, options: Judges::Options.new, loog: Loog::NULL) do
+      quota_unaware
+      on('(exists what)')
+      consider do |_n|
+        count += 1
+        {}
+      end
+    end
+    assert_equal(1, count)
+  end
+
   private
 
   def followed_who(query)

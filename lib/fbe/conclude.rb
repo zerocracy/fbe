@@ -120,6 +120,7 @@ class Fbe::Conclude
   # @param [String] query The query to execute
   # @return [nil] Nothing is returned
   def on(query)
+    raise(Fbe::Error, 'Query is nil') if query.nil?
     raise(Fbe::Error, 'Query is already set') unless @query.nil?
     @query = query
   end
@@ -217,6 +218,7 @@ class Fbe::Conclude
   #     end
   #   end
   def roll(&)
+    raise(Fbe::Error, 'Query is not set') if @query.nil?
     return 0 if Fbe.over?(
       global: @global, options: @options, loog: @loog, epoch: @epoch, kickoff: @kickoff,
       quota_aware: @quota, lifetime_aware: @lifetime, timeout_aware: @timeout
