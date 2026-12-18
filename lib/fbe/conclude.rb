@@ -282,7 +282,7 @@ class Fbe::Conclude
   #     end
   #   end
   def fill(fact, prev)
-    @follows.to_a.each do |follow|
+    @follows.to_a.uniq.each do |follow|
       key = follow.to_s
       values = prev[key]
       next if values.nil?
