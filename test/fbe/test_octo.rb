@@ -1711,6 +1711,23 @@ class TestOcto < Fbe::Test
     assert_equal(3, result[:total_count])
   end
 
+  def test_fake_search_commits_filters_author_days
+    o = Fbe.octo(loog: Loog::NULL, global: {}, options: Judges::Options.new({ 'testing' => true }))
+    found = o.search_commits('repo:zerocracy/judges-action author-date:>2024-09-14')
+    assert_equal([526_301], found[:items].map { |item| item.dig(:author, :id) })
+    assert_equal(1, found[:total_count])
+    empty = o.search_commits('repo:zerocracy/judges-action author-date:>2024-09-15')
+    assert_empty(empty[:items])
+    assert_equal(0, empty[:total_count])
+  end
+
+  def test_fake_search_commits_combines_repeated_author_day_filters
+    o = Fbe.octo(loog: Loog::NULL, global: {}, options: Judges::Options.new({ 'testing' => true }))
+    found = o.search_commits('author-date:>=2024-09-15 author-date:<=2024-09-13')
+    assert_equal([526_301, 526_303], found[:items].map { |item| item.dig(:author, :id) })
+    assert_equal(2, found[:total_count])
+  end
+
   def test_fake_issue_timeline
     o = Fbe.octo(loog: Loog::NULL, global: {}, options: Judges::Options.new({ 'testing' => true }))
     events = o.issue_timeline('yegor256/test', 42)
