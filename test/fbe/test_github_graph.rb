@@ -877,6 +877,37 @@ class TestGitHubGraph < Fbe::Test
     assert_includes(qry, 'until: "2024-02-09T21:13:44Z"', 'the history has no upper bound on the commit date')
   end
 
+  def test_total_commits_pushed_counts_overlapping_history_once
+    graph = Fbe::Graph.new(token: 'fake')
+    repeated = { 'oid' => 'b2', 'additions' => 8, 'deletions' => 2 }.freeze
+    pages = [[{ 'oid' => 'a1', 'additions' => 5 }, repeated], [repeated.dup, { 'oid' => 'c3', 'deletions' => 4 }]]
+    queries = []
+    graph.define_singleton_method(:query) do |qry|
+      queries << qry
+      rows = pages.shift
+      history = {
+        'totalCount' => 3, 'nodes' => rows,
+        'pageInfo' => { 'endCursor' => 'C1', 'hasNextPage' => !pages.empty? }
+      }
+      { 'repository' => { 'defaultBranchRef' => { 'target' => { 'history' => history } } } }
+    end
+    result = graph.total_commits_pushed('foo', 'bar', Time.utc(2025))
+    assert_equal(19, result['hoc'])
+    assert_equal(3, result['commits'])
+    assert_includes(queries.last, 'after: "C1"')
+  end
+
+  def test_total_commits_pushed_does_not_merge_entries_without_ids
+    graph = Fbe::Graph.new(token: 'fake')
+    graph.define_singleton_method(:query) do |_qry|
+      history = { 'totalCount' => 2, 'nodes' => [{ 'additions' => 5 }, { 'additions' => 5 }] }
+      { 'repository' => { 'defaultBranchRef' => { 'target' => { 'history' => history } } } }
+    end
+    2.times do
+      assert_equal(10, graph.total_commits_pushed('foo', 'bar', Time.utc(2025))['hoc'])
+    end
+  end
+
   def test_real_total_commits_pushed_keeps_till_on_every_page
     WebMock.disable_net_connect!
     graph = Fbe::Graph.new(token: 'test')

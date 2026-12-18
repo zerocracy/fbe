@@ -464,6 +464,7 @@ class Fbe::Graph # rubocop:disable Metrics/ClassLength
     cursor = nil
     total = 0
     hoc = 0
+    seen = Set.new
     loop do
       after = "after: #{literal(cursor)}, " unless cursor.nil?
       result = query(
@@ -498,7 +499,11 @@ class Fbe::Graph # rubocop:disable Metrics/ClassLength
       repository = result['repository']
       raise(Fbe::Error, "Repository '#{owner}/#{name}' not found") if repository.nil?
       commits = repository.dig('defaultBranchRef', 'target', 'history', 'nodes')
-      hoc += commits.nil? ? 0 : commits.sum { (_1['additions'] || 0) + (_1['deletions'] || 0) }
+      hoc +=
+        commits.to_a.sum do |commit|
+          next 0 if commit['oid'] && !seen.add?(commit['oid'])
+          (commit['additions'] || 0) + (commit['deletions'] || 0)
+        end
       total = repository.dig('defaultBranchRef', 'target', 'history', 'totalCount') || 0
       break unless repository.dig('defaultBranchRef', 'target', 'history', 'pageInfo', 'hasNextPage')
       cursor = repository.dig('defaultBranchRef', 'target', 'history', 'pageInfo', 'endCursor')
