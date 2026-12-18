@@ -3,6 +3,7 @@
 # SPDX-FileCopyrightText: Copyright (c) 2024-2026 Zerocracy
 # SPDX-License-Identifier: MIT
 
+require 'factbase/syntax'
 require 'tago'
 require_relative '../fbe'
 require_relative 'fb'
@@ -287,7 +288,8 @@ class Fbe::Conclude
       values = prev[key]
       next if values.nil?
       rewritten = prev.public_send(follow)
-      values = [rewritten] if values.first != rewritten || @query.match?(/\(as\s+#{Regexp.escape(key)}\s/)
+      @aliases ||= aliases(Factbase::Syntax.new(@query).to_term)
+      values = [rewritten] if values.first != rewritten || @aliases.include?(key.to_sym)
       values.each do |v|
         fact.public_send(:"#{follow}=", v)
       end
@@ -296,5 +298,12 @@ class Fbe::Conclude
     return unless r.is_a?(String)
     fact.details = r
     fact.what = @judge
+  end
+
+  def aliases(term)
+    return [] unless term.is_a?(Factbase::Term)
+    nested = term.operands.flat_map { |operand| aliases(operand) }
+    nested << term.operands.first if term.op == :as
+    nested
   end
 end
