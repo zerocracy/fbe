@@ -111,6 +111,7 @@ Elegant/GoodMethodName:
     - user_repository_invitations
     - with_disable_auto_paginate
     - workflow_run
+    - workflow_run_attempt_jobs
     - workflow_run_job
     - workflow_run_usage
 Naming/MethodParameterName:
