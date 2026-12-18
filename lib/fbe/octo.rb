@@ -155,7 +155,7 @@ def Fbe.octo(options: $options, global: $global, loog: $loog) # rubocop:disable 
                       uri = URI.parse(entry[:url])
                       query = uri.query
                       query = "?#{query.ellipsized(40)}" if query
-                      "#{uri.scheme}://#{uri.host}#{uri.path}#{query}"
+                      "#{uri.scheme}://#{uri.authority}#{uri.path}#{query}"
                     end
                   message = grouped
                     .sort_by { |_path, entries| -entries.count }
