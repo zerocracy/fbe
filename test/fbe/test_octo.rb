@@ -1667,6 +1667,27 @@ class TestOcto < Fbe::Test
     assert_equal('test comment', result[:body])
   end
 
+  def test_fake_whole_commit_comment_has_no_diff_position
+    client = Fbe::FakeOctokit.new
+    comment = client.create_commit_comment('foo/bar', 'abc', 'overall')
+    assert_nil(comment[:path])
+    assert_nil(comment[:line])
+    assert_nil(comment[:position])
+    refute_equal(comment[:id], client.create_commit_comment('foo/bar', 'abc', 'overall')[:id])
+  end
+
+  def test_fake_inline_commit_comment_keeps_the_requested_location
+    client = Fbe::FakeOctokit.new
+    note = client.create_commit_comment('foo/bar', 'abc', 'inline', 'src/main.rb', 12, 7, {}.freeze)
+    assert_equal('src/main.rb', note[:path])
+    assert_equal(12, note[:line])
+    assert_equal(7, note[:position])
+    other = client.create_commit_comment('foo/bar', 'def', 'file', 'lib/other.rb')
+    assert_nil(other[:line])
+    assert_nil(other[:position])
+    refute_equal(note[:id], other[:id])
+  end
+
   def test_fake_search_issues_with_merged
     o = Fbe.octo(loog: Loog::NULL, global: {}, options: Judges::Options.new({ 'testing' => true }))
     result = o.search_issues('repo:foo/bar type:pr is:merged')
