@@ -1631,6 +1631,24 @@ class TestOcto < Fbe::Test
     assert_equal('CHANGES_REQUESTED', reviews[0][:state])
   end
 
+  def test_fake_pull_list_and_detail_agree_on_the_base
+    client = Fbe::FakeOctokit.new
+    ['zerocracy/fbe', 'yegor256/test', 1439].each do |name|
+      expected = client.repository(name)[:full_name]
+      pulls = client.pull_requests(name, state: 'all')
+      refute_empty(pulls)
+      pulls.each do |pull|
+        detail = client.pull_request(name, pull[:number])
+        base = pull[:base]
+        assert_equal(expected, base.dig(:repo, :full_name))
+        assert_equal(detail.dig(:base, :repo, :id), base.dig(:repo, :id))
+        assert_equal(expected.split('/').first, base.dig(:user, :login))
+        assert_equal(base.dig(:repo, :owner, :id), base.dig(:user, :id))
+        assert_equal("#{base.dig(:user, :login)}:#{base[:ref]}", base[:label])
+      end
+    end
+  end
+
   def test_fake_pull_request_matches_the_list
     o = Fbe.octo(loog: Loog::NULL, global: {}, options: Judges::Options.new({ 'testing' => true }))
     o.pull_requests('yegor256/test').each do |listed|

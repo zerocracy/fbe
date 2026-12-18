@@ -654,13 +654,17 @@ class Fbe::FakeOctokit # rubocop:disable Metrics/ClassLength
 
   # Lists pull requests for a repository.
   #
-  # @param [String] _repo Repository name (ignored in mock)
+  # @param [String, Integer] repo Repository receiving the pull requests
   # @param [Hash] _options Query options (ignored in mock)
   # @return [Array<Hash>] Array of pull request hashes
   # @example
   #   client.pull_requests('octocat/Hello-World', state: 'open')
   #   # => [{:number=>100, :state=>"closed", :title=>"#90: some title", ...}]
-  def pull_requests(_repo, _options = {})
+  def pull_requests(repo, _options = {})
+    project = repository(repo).to_attrs
+    project[:owner] = repository(project[:full_name])[:owner].to_attrs if repo.is_a?(Integer)
+    owner = project[:owner]
+    owner[:type] = 'Organization' if owner[:login] == 'zerocracy'
     [
       {
         id: 2_072_543_250,
@@ -684,11 +688,11 @@ class Fbe::FakeOctokit # rubocop:disable Metrics/ClassLength
           repo: repository('yegor256/repo')
         },
         base: {
-          label: 'zerocracy:master',
+          label: "#{owner[:login]}:master",
           ref: 'master',
           sha: '4643eb3c7a0ccb3c',
-          user: { login: 'zerocracy', id: 24_234_201, type: 'Organization' },
-          repo: repository('zerocracy/repo')
+          user: owner,
+          repo: project
         }
       },
       {
@@ -713,11 +717,11 @@ class Fbe::FakeOctokit # rubocop:disable Metrics/ClassLength
           repo: repository('yegor256/repo')
         },
         base: {
-          label: 'zerocracy:master',
+          label: "#{owner[:login]}:master",
           ref: 'master',
           sha: '5643eb3c7a0ccb3b',
-          user: { login: 'zerocracy', id: 24_234_201, type: 'Organization' },
-          repo: repository('zerocracy/repo')
+          user: owner,
+          repo: project
         }
       }
     ]
