@@ -109,8 +109,10 @@ def Fbe.unmask_repos( # rubocop:disable Metrics/AbcSize, Metrics/CyclomaticCompl
     repos.reject! { |r| re.match?(r) }
   end
   repos.uniq!(&:downcase)
+  seen = Set.new
   repos.reject! do |repo|
-    octo.repository(repo)[:archived]
+    info = octo.repository(repo)
+    info[:archived] || (info[:id] && !seen.add?(info[:id]))
   rescue Octokit::NotFound => e
     loog.warn("Repository #{repo.inspect} is absent, dropping it: #{e.message}")
     true
