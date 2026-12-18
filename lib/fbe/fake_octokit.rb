@@ -26,6 +26,8 @@ require 'zlib'
 # @note All methods return static or pseudo-random data
 # @note No actual API calls are made
 class Fbe::FakeOctokit # rubocop:disable Metrics/ClassLength
+  PUSH_SHA = 'b7089c51cc2526a0d2619d35379f921d53c72731'
+
   # Generates a random time in the past.
   #
   # @return [Time] A random time within the last 10,000 seconds
@@ -475,15 +477,20 @@ class Fbe::FakeOctokit # rubocop:disable Metrics/ClassLength
   # Lists pull requests associated with a commit.
   #
   # @param [String] repo Repository name ('owner/repo')
-  # @param [String] _sha Commit SHA (ignored in mock)
+  # @param [String] sha Commit SHA
   # @return [Array<Hash>] Array of pull request hashes
   # @example
-  #   client.commit_pulls('octocat/Hello-World', 'abc123')
-  #   # => [{:number=>42, :state=>"open", ...}]
-  def commit_pulls(repo, _sha)
-    [
-      pull_request(repo, 42)
-    ]
+  #   client.commit_pulls('octocat/Hello-World', '0527cc188b0495e').map(&:number)
+  #   # => [100]
+  def commit_pulls(repo, sha)
+    return [pull_request(repo, 42)] if PUSH_SHA.casecmp?(sha.to_s)
+    numbers = [42, 172] + pull_requests(repo, state: 'all').map { |pull| pull[:number] }
+    numbers.uniq.filter_map do |number|
+      pull = pull_request(repo, number)
+      refs = [pull.dig(:head, :sha)]
+      refs << pull[:merge_commit_sha] if pull[:merged_at]
+      pull if refs.compact.any? { |ref| ref.casecmp?(sha.to_s) }
+    end
   end
 
   # Lists issues for a repository.
@@ -1047,7 +1054,7 @@ class Fbe::FakeOctokit # rubocop:disable Metrics/ClassLength
         payload: {
           push_id: 42,
           ref: 'refs/heads/master',
-          head: 'b7089c51cc2526a0d2619d35379f921d53c72731',
+          head: PUSH_SHA,
           before: '12d3bff1a55bad50ee2e8f29ade7f1c1e07bb025'
         },
         actor: {
