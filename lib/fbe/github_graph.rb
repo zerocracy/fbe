@@ -497,7 +497,7 @@ class Fbe::Graph # rubocop:disable Metrics/ClassLength
       ).to_h
       repository = result['repository']
       raise(Fbe::Error, "Repository '#{owner}/#{name}' not found") if repository.nil?
-      commits = repository.dig('defaultBranchRef', 'target', 'history', 'nodes')
+      commits = repository.dig('defaultBranchRef', 'target', 'history', 'nodes')&.compact
       hoc += commits.nil? ? 0 : commits.sum { (_1['additions'] || 0) + (_1['deletions'] || 0) }
       total = repository.dig('defaultBranchRef', 'target', 'history', 'totalCount') || 0
       break unless repository.dig('defaultBranchRef', 'target', 'history', 'pageInfo', 'hasNextPage')
@@ -574,9 +574,12 @@ class Fbe::Graph # rubocop:disable Metrics/ClassLength
       ).to_h
       releases = result.dig('repository', 'releases', 'nodes')
       break if releases.nil? || releases.empty?
-      dates = releases.reject { _1['isDraft'] }.filter_map { _1['publishedAt'] && Time.parse(_1['publishedAt']) }
+      visible = releases.compact
+      dates = visible.reject { _1['isDraft'] }.filter_map { _1['publishedAt'] && Time.parse(_1['publishedAt']) }
       total += dates.count { _1.between?(since, till) }
-      break if releases.all? { _1['isDraft'] || (_1['publishedAt'] && Time.parse(_1['publishedAt']) < since) }
+      if visible.any? && visible.all? { _1['isDraft'] || (_1['publishedAt'] && Time.parse(_1['publishedAt']) < since) }
+        break
+      end
       break unless result.dig('repository', 'releases', 'pageInfo', 'hasNextPage')
       cursor = result.dig('repository', 'releases', 'pageInfo', 'endCursor')
     end
