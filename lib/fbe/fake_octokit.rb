@@ -475,15 +475,15 @@ class Fbe::FakeOctokit # rubocop:disable Metrics/ClassLength
   # Lists pull requests associated with a commit.
   #
   # @param [String] repo Repository name ('owner/repo')
-  # @param [String] _sha Commit SHA (ignored in mock)
+  # @param [String] sha Head or merge SHA of a simulated pull request
   # @return [Array<Hash>] Array of pull request hashes
   # @example
-  #   client.commit_pulls('octocat/Hello-World', 'abc123')
-  #   # => [{:number=>42, :state=>"open", ...}]
-  def commit_pulls(repo, _sha)
-    [
-      pull_request(repo, 42)
-    ]
+  #   client.commit_pulls('octocat/Hello-World', '0527cc188b0495e')
+  #   # => [{:number=>100, :state=>"closed", ...}]
+  def commit_pulls(repo, sha)
+    (pull_requests(repo) + [pull_request(repo, 172)]).select do |pull|
+      pull.dig(:head, :sha) == sha || (!pull[:merge_commit_sha].nil? && pull[:merge_commit_sha] == sha)
+    end
   end
 
   # Lists issues for a repository.
