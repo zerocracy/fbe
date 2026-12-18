@@ -36,7 +36,7 @@ require_relative 'same'
 # @return [nil, Factbase::Fact] The newly created fact when absent; nil for an
 #   existing match by default, or the existing fact when +always+ is true
 # @raise [Fbe::Error] When no block is given
-# @note String values are properly escaped in queries
+# @note String values are passed as query parameters
 # @note Time values are converted to UTC ISO8601 format for comparison
 # @example Ensure unique user registration
 #   user = Fbe.if_absent do |f|
@@ -71,18 +71,21 @@ def Fbe.if_absent(fb: Fbe.fb, always: false)
       end
     end
   yield(f)
+  params = {}
   q = attrs.except(:_id, :_time, :_version).map do |k, v|
     raise(Fbe::Error, "Can't match #{k} by an array, only by one value") if v.is_a?(Array)
     vv =
       case v
-      when String then "'#{v.gsub('\\', '\\\\\\\\').gsub('"', '\\\\"').gsub("'", "\\\\'")}'"
+      when String
+        params[k] = v
+        "$#{k}"
       when Time then v.utc.iso8601
       else v.to_s
       end
     "(eq #{k} #{vv})"
   end.join(' ')
   q = "(and #{q})"
-  before = fb.query(q).each.find { |f| Fbe.same?(f, attrs) }
+  before = fb.query(q).each(fb, params).find { |f| Fbe.same?(f, attrs) }
   return always ? before : nil if before
   n = fb.insert
   attrs.each { |k, v| n.public_send(:"#{k}=", v) }
