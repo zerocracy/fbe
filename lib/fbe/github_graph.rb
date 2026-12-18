@@ -497,11 +497,15 @@ class Fbe::Graph # rubocop:disable Metrics/ClassLength
       ).to_h
       repository = result['repository']
       raise(Fbe::Error, "Repository '#{owner}/#{name}' not found") if repository.nil?
-      commits = repository.dig('defaultBranchRef', 'target', 'history', 'nodes')
-      hoc += commits.nil? ? 0 : commits.sum { (_1['additions'] || 0) + (_1['deletions'] || 0) }
-      total = repository.dig('defaultBranchRef', 'target', 'history', 'totalCount') || 0
-      break unless repository.dig('defaultBranchRef', 'target', 'history', 'pageInfo', 'hasNextPage')
-      cursor = repository.dig('defaultBranchRef', 'target', 'history', 'pageInfo', 'endCursor')
+      history = repository.dig('defaultBranchRef', 'target', 'history')
+      if history.nil?
+        break if cursor.nil?
+        raise(Fbe::Error, "Commit history of '#{owner}/#{name}' disappeared during pagination")
+      end
+      hoc += history['nodes'].to_a.sum { (_1['additions'] || 0) + (_1['deletions'] || 0) }
+      total = history['totalCount'] || 0
+      break unless history.dig('pageInfo', 'hasNextPage')
+      cursor = history.dig('pageInfo', 'endCursor')
     end
     {
       'commits' => total,
