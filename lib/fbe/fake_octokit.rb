@@ -292,13 +292,15 @@ class Fbe::FakeOctokit # rubocop:disable Metrics/ClassLength
 
   # Gets details of a GitHub user.
   #
-  # @param [String, Integer] uid The login of the user or its numeric ID
+  # @param [String, Integer, nil] uid User login or numeric ID, or nil for the current account
+  # @param [Hash] _options Optional request options, as accepted by Octokit
   # @return [Hash] User information including id, login, and type
   # @example
   #   fake_client = Fbe::FakeOctokit.new
   #   fake_client.user(526_301) #=> {:id=>444, :login=>"yegor256", :type=>"User"}
   #   fake_client.user('octocat') #=> {:id=>444, :login=>nil, :type=>"User"}
-  def user(uid)
+  def user(uid = nil, _options = {})
+    uid = 526_301 if uid.nil?
     raise(Octokit::NotFound) if [404_001, 404_002].include?(uid)
     login = (uid == 526_301 ? 'yegor256' : 'torvalds') if uid.is_a?(Integer)
     {
