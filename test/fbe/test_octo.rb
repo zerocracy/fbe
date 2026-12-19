@@ -1705,6 +1705,23 @@ class TestOcto < Fbe::Test
     assert_predicate(json.dig(:resources, :search, :remaining), :positive?)
   end
 
+  def test_fake_issue_search_has_a_last_page
+    client = Fbe.octo(loog: Loog::NULL, global: {}, options: Judges::Options.new({ 'testing' => true }))
+    query = 'repo:foo/bar type:pr'
+    pages = (1..3).map { |page| client.search_issues(query, page: page, per_page: 1) }
+    assert_equal([[10], [11], []], pages.map { |result| result[:items].map { |item| item[:number] } })
+    assert_equal([2, 2, 2], pages.map { |result| result[:total_count] })
+  end
+
+  def test_fake_commit_search_can_end_on_a_partial_page
+    client = Fbe.octo(loog: Loog::NULL, global: {}, options: Judges::Options.new({ 'testing' => true }))
+    query = 'repo:zerocracy/judges-action'
+    page = client.search_commits(query, { 'page' => '2', 'per_page' => '2' }.freeze)
+    assert_equal(['yegor258'], page[:items].map { |item| item.dig(:author, :login) })
+    assert_equal(3, page[:total_count])
+    assert_empty(client.search_commits(query, page: 4, per_page: 2)[:items])
+  end
+
   def test_fake_search_commits
     o = Fbe.octo(loog: Loog::NULL, global: {}, options: Judges::Options.new({ 'testing' => true }))
     result = o.search_commits('repo:yegor256/test')
