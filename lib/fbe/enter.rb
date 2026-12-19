@@ -19,7 +19,7 @@ require_relative '../fbe'
 # @return [String] The result of the valve, always as a string, whether
 #   it comes from a fresh run of the block (on a miss) or from what was
 #   previously stored (on a hit)
-# @raise [Fbe::Error] If badge, why, or required globals are nil, or job_name is empty
+# @raise [Fbe::Error] If a required value is missing or a supplied job ID is invalid
 # @note Requires $options and $loog global variables to be set
 # @note Outside testing mode, options.job_name must identify the Zerocracy project
 # @note In testing mode (options.testing != nil), bypasses valve recording
@@ -35,11 +35,16 @@ def Fbe.enter(badge, why, options: $options, loog: $loog, &)
   raise(Fbe::Error, 'The why is nil') if why.nil?
   raise(Fbe::Error, 'The $options is not set') if options.nil?
   raise(Fbe::Error, 'The $loog is not set') if loog.nil?
+  job = options.job_id
+  unless job.nil?
+    job = Integer(job.to_s, 10, exception: false)
+    raise(Fbe::Error, 'The job_id option must be a positive Integer') unless job&.positive?
+  end
   return yield unless options.testing.nil?
   name = options.job_name
   unless name.is_a?(String) && !name.strip.empty?
     raise(Fbe::Error, 'The job_name option must be a non-empty String identifying the Zerocracy project')
   end
   baza = BazaRb.new('api.zerocracy.com', 443, options.zerocracy_token, loog:)
-  baza.enter(name, badge, why, options.job_id.nil? ? nil : Integer(options.job_id.to_s, 10), &).to_s
+  baza.enter(name, badge, why, job, &).to_s
 end
