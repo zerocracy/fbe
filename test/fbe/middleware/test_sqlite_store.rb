@@ -244,6 +244,22 @@ class SqliteStoreTest < Fbe::Test
     end
   end
 
+  def test_starts_a_new_database_without_rebuilding_it
+    with_tmpfile('fresh.db') do |path|
+      sql = []
+      database = SQLite3::Database.new(path)
+      database.trace { |stmt| sql << stmt }
+      store = Fbe::Middleware::SqliteStore.new(path, 'v1')
+      SQLite3::Database.stub(:new, database) { store.write('k', 'v') }
+      assert_equal('v', store.read('k'))
+      assert_empty(sql.grep(/ALTER TABLE|VACUUM/i))
+      indexes = database.execute("SELECT name FROM pragma_index_list('cache')").flatten
+      assert_empty(%w[cache_touched_at_idx cache_created_at_idx] - indexes)
+    ensure
+      store&.close
+    end
+  end
+
   def test_upgrade_sqlite_schema_for_add_touched_at_column
     with_tmpfile('a.db') do |f|
       SQLite3::Database.new(f).tap do |d|
