@@ -53,18 +53,18 @@ def Fbe.repeatedly(area, p_every_hours, fb: Fbe.fb, judge: $judge, loog: $loog, 
     return
   end
   f = fb.query(marker).each.first
-  if f.nil?
+  attrs = {}
+  yield(
+    others(fact: f, map: attrs) do |k, *rest|
+      next @fact&.public_send(k, *rest) unless k.end_with?('=')
+      (@map[k[0..-2]] ||= []) << rest.first
+    end
+  )
+  unless f
     f = fb.insert
     f.what = 'repeatedly'
     f.judge = judge
   end
-  attrs = {}
-  yield(
-    others(fact: f, map: attrs) do |k, *rest|
-      next @fact.public_send(k, *rest) unless k.end_with?('=')
-      (@map[k[0..-2]] ||= []) << rest.first
-    end
-  )
   Fbe.overwrite(f, attrs.merge('when' => Time.now), fb:)
   nil
 end

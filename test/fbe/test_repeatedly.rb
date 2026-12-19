@@ -249,4 +249,21 @@ class TestRepeatedly < Fbe::Test
     end
     refute(ran, "the judge ran #{hours - 1} hours later, while the interval is #{hours}, seed is #{seed}")
   end
+
+  def test_leaves_no_orphan_fact_when_first_run_raises
+    fb = Factbase.new
+    assert_raises(RuntimeError) do
+      Fbe.repeatedly('quality', 'every_x_hours', fb:, judge: 'test', loog: Loog::NULL) do |_f|
+        raise(RuntimeError, 'boom')
+      end
+    end
+    assert_equal(0, fb.size)
+    ran = false
+    Fbe.repeatedly('quality', 'every_x_hours', fb:, judge: 'test', loog: Loog::NULL) do |f|
+      f.foo = 7
+      ran = true
+    end
+    assert(ran)
+    assert_equal(1, fb.size)
+  end
 end
