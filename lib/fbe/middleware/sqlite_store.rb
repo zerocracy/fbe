@@ -88,7 +88,7 @@ class Fbe::Middleware::SqliteStore
       end.dig(0, 0)
     return unless value
     perform do |t|
-      t.execute('UPDATE cache SET touched_at = ?2 WHERE key = ?1;', [key, Time.now.utc.iso8601])
+      t.execute('UPDATE cache SET touched_at = ?2 WHERE key = ?1;', [key, Time.now.utc.iso8601(6)])
     end
     begin
       JSON.parse(Zlib::Inflate.inflate(value))
@@ -152,9 +152,10 @@ class Fbe::Middleware::SqliteStore
     return delete(key) if json.bytesize > @maxvsize
     value = Zlib::Deflate.deflate(json)
     perform do |t|
-      t.execute(<<~SQL, [key, value, Time.now.utc.iso8601])
-        INSERT INTO cache(key, value, touched_at, created_at) VALUES(?1, ?2, ?3, ?3)
-        ON CONFLICT(key) DO UPDATE SET value = ?2, touched_at = ?3, created_at = ?3
+      now = Time.now.utc
+      t.execute(<<~SQL, [key, value, now.iso8601(6), now.iso8601])
+        INSERT INTO cache(key, value, touched_at, created_at) VALUES(?1, ?2, ?3, ?4)
+        ON CONFLICT(key) DO UPDATE SET value = ?2, touched_at = ?3, created_at = ?4
       SQL
     end
     nil
@@ -231,7 +232,7 @@ class Fbe::Middleware::SqliteStore
       if d.execute("SELECT 1 FROM pragma_table_info('cache') WHERE name = 'touched_at';").dig(0, 0) != 1
         d.transaction do |t|
           t.execute('ALTER TABLE cache ADD COLUMN touched_at TEXT;')
-          t.execute('UPDATE cache set touched_at = ?;', [Time.now.utc.iso8601])
+          t.execute('UPDATE cache set touched_at = ?;', [Time.now.utc.iso8601(6)])
           t.execute('ALTER TABLE cache RENAME TO cache_old;')
           t.execute(<<~SQL)
             CREATE TABLE IF NOT EXISTS cache(
