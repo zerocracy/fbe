@@ -1616,6 +1616,15 @@ class TestOcto < Fbe::Test
     )
   end
 
+  def test_fake_pulls_match_both_the_source_and_target_branch
+    client = Fbe.octo(loog: Loog::NULL, global: {}, options: Judges::Options.new({ 'testing' => true }))
+    repo = 'zerocracy/repo'
+    filters = { state: 'all', head: 'yegor256:80', base: 'master' }.freeze
+    assert_equal([95], client.pull_requests(repo, filters).map { |pull| pull[:number] })
+    assert_empty(client.pull_requests(repo, filters.merge(head: 'someone:80')))
+    assert_empty(client.pull_requests(repo, filters.merge(base: 'release')))
+  end
+
   def test_fake_pull_requests
     o = Fbe.octo(loog: Loog::NULL, global: {}, options: Judges::Options.new({ 'testing' => true }))
     prs = o.pull_requests('yegor256/test')
