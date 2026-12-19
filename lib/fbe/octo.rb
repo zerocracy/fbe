@@ -96,7 +96,8 @@ def Fbe.octo(options: $options, global: $global, loog: $loog) # rubocop:disable 
                 retry_if: lambda do |env, exception|
                   next false unless env[:method] == :get
                   next true unless exception.is_a?(Octokit::ClientError)
-                  Octokit::RATE_LIMITED_ERRORS.any? { |k| exception.is_a?(k) } || exception.response_status == 429
+                  Octokit::RATE_LIMITED_ERRORS.any? { |k| exception.is_a?(k) } ||
+                    [408, 429].include?(exception.response_status)
                 end,
                 backoff_factor: 2
               )
@@ -174,7 +175,7 @@ def Fbe.octo(options: $options, global: $global, loog: $loog) # rubocop:disable 
                     begin
                       "#{@origin.rate_limit!.remaining} quota left"
                     rescue Octokit::ServerError, Octokit::Unauthorized, Octokit::Forbidden,
-                           Faraday::ConnectionFailed, Faraday::TimeoutError => e
+                      Faraday::ConnectionFailed, Faraday::TimeoutError => e
                       @loog.warn("Failed to check GitHub API quota for the trace: #{e.message}")
                       'quota unknown'
                     end
