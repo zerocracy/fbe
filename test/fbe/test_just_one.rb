@@ -12,6 +12,24 @@ require_relative '../test__helper'
 # Copyright:: Copyright (c) 2024-2026 Zerocracy
 # License:: MIT
 class TestJustOne < Fbe::Test
+  def test_just_one_does_not_commit_a_rejected_fact_on_retry
+    fb = Factbase.new
+    fb.txn do |transaction|
+      assert_raises(ArgumentError) do
+        Fbe.just_one(fb: transaction) do |fact|
+          fact.issue = 172
+          fact.hash = 'abc'
+        end
+      end
+      Fbe.just_one(fb: transaction) do |fact|
+        fact.issue = 172
+        fact.commit = 'abc'
+      end
+    end
+    assert_equal(1, fb.size)
+    assert_equal('abc', fb.query('(eq issue 172)').each.first.commit)
+  end
+
   def test_tells_apart_two_times_inside_one_second
     fb = Factbase.new
     early = Time.utc(2026, 9, 17, 20, 6, 10, 100_000)
