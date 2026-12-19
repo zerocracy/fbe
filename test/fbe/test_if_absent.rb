@@ -14,6 +14,18 @@ require_relative '../test__helper'
 # Copyright:: Copyright (c) 2024-2026 Zerocracy
 # License:: MIT
 class TestIfAbsent < Fbe::Test
+  def test_if_absent_does_not_leave_a_partial_fact_after_a_rejected_property
+    fb = Factbase.new
+    assert_raises(ArgumentError) do
+      Fbe.if_absent(fb:) do |fact|
+        fact.issue = 172
+        fact.hash = 'abc'
+      end
+    end
+    assert_equal(0, fb.size)
+    refute_nil(Fbe.if_absent(fb:) { |fact| fact.issue = 172 })
+  end
+
   def test_tells_apart_two_times_inside_one_second
     fb = Factbase.new
     early = Time.utc(2026, 9, 17, 20, 6, 10, 100_000)
