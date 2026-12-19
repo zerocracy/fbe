@@ -1543,6 +1543,14 @@ class TestOcto < Fbe::Test
     assert_raises(Octokit::NotFound) { o.accept_repository_invitation(404_000) }
   end
 
+  def test_fake_repositories_follow_the_requested_login
+    client = Fbe.octo(loog: Loog::NULL, global: {}, options: Judges::Options.new({ 'testing' => true }))
+    repos = client.repositories('octocat')
+    assert_equal(%w[octocat/judges octocat/factbase], repos.map { |repo| repo[:full_name] })
+    assert_equal(%w[octocat octocat], repos.map { |repo| repo.dig(:owner, :login) })
+    assert_equal(%w[yegor256/judges yegor256/factbase], client.repositories.map { |repo| repo[:full_name] })
+  end
+
   def test_fake_repositories
     o = Fbe.octo(loog: Loog::NULL, global: {}, options: Judges::Options.new({ 'testing' => true }))
     repos = o.repositories('yegor256')
