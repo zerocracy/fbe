@@ -13,6 +13,22 @@ require_relative '../../test__helper'
 # Copyright:: Copyright (c) 2024-2026 Zerocracy
 # License:: MIT
 class SqliteStoreTest < Fbe::Test
+  def test_keeps_recent_responses_when_one_page_over_budget
+    with_tmpfile('pages.db') do |path|
+      store = Fbe::Middleware::SqliteStore.new(path, 'v1')
+      value = SecureRandom.alphanumeric(8192)
+      Time.stub(:now, Time.utc(2025, 1, 1)) { store.write('old', value) }
+      11.times { |idx| store.write("new-#{idx}", value) }
+      store.close
+      limit = File.size(path) - 1
+      reopened = Fbe::Middleware::SqliteStore.new(path, 'v1', maxsize: limit)
+      assert_nil(reopened.read('old'))
+      assert_equal(11, reopened.all.size)
+      reopened.close
+      assert_operator(File.size(path), :<=, limit)
+    end
+  end
+
   def test_keeps_a_locked_cache_file
     Dir.mktmpdir do |dir|
       path = File.join(dir, 'locked.db')
