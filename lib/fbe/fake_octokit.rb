@@ -1528,6 +1528,9 @@ class Fbe::FakeOctokit # rubocop:disable Metrics/ClassLength
         ]
       }
     }
+    if repo.is_a?(Integer)
+      repo = data.keys.find { |name| name_to_number(name) == repo } || repository(repo)[:full_name]
+    end
     data.fetch(repo) do
       { total_count: 0, check_runs: [] }
     end
