@@ -32,19 +32,15 @@ def Fbe.issue(fact, options: $options, global: $global, loog: $loog)
   raise(Fbe::Error, 'The $global is not set') if global.nil?
   raise(Fbe::Error, 'The $options is not set') if options.nil?
   raise(Fbe::Error, 'The $loog is not set') if loog.nil?
-  rid = fact['repository']
-  raise(Fbe::Error, "There is no 'repository' property") if rid.nil?
-  begin
-    rid = Integer(Float(rid.first).round)
-  rescue ArgumentError, TypeError
-    raise(Fbe::Error, "The 'repository' property (#{rid.first.inspect}) is not a number")
-  end
-  issue = fact['issue']
-  raise(Fbe::Error, "There is no 'issue' property") if issue.nil?
-  begin
-    issue = Integer(Float(issue.first).round)
-  rescue ArgumentError, TypeError
-    raise(Fbe::Error, "The 'issue' property (#{issue.first.inspect}) is not a number")
-  end
+  rid, issue =
+    %w[repository issue].map do |prop|
+      val = fact[prop]
+      raise(Fbe::Error, "There is no '#{prop}' property") if val.nil?
+      begin
+        Integer(Float(val.first).round)
+      rescue ArgumentError, TypeError, RangeError
+        raise(Fbe::Error, "The '#{prop}' property (#{val.first.inspect}) is not a number")
+      end
+    end
   "#{Fbe.octo(global:, options:, loog:).repo_name_by_id(rid)}##{issue}"
 end
