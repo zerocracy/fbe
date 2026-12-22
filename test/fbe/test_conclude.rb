@@ -17,6 +17,42 @@ require_relative '../test__helper'
 # Copyright:: Copyright (c) 2024-2026 Zerocracy
 # License:: MIT
 class TestConclude < Fbe::Test
+  def setup
+    super
+    @globals = [$fb, $epoch, $global, $options, $loog, $judge]
+  end
+
+  def teardown
+    $fb, $epoch, $global, $options, $loog, $judge = @globals
+    super
+  end
+
+  def test_restores_globals_after_concluding
+    %w[test_ignores_globals test_with_defaults].each do |name|
+      before = [Factbase.new, Time.now, {}, Judges::Options.new, Loog::NULL, 'previous-judge']
+      $fb, $epoch, $global, $options, $loog, $judge = before
+      result = self.class.new(name).run
+      assert_predicate(result, :passed?, name)
+      after = [$fb, $epoch, $global, $options, $loog, $judge]
+      before.zip(after).each do |expected, actual|
+        assert_same(expected, actual, name)
+      end
+    end
+  end
+
+  def test_restores_globals_after_concluding_raises
+    before = [Factbase.new, Time.now, {}, Judges::Options.new, Loog::NULL, 'previous-judge']
+    $fb, $epoch, $global, $options, $loog, $judge = before
+    Fbe.stub(:conclude, ->(**) { raise(Fbe::Error, 'Concluding failed') }) do
+      result = self.class.new('test_ignores_globals').run
+      assert_predicate(result, :error?)
+    end
+    after = [$fb, $epoch, $global, $options, $loog, $judge]
+    before.zip(after).each do |expected, actual|
+      assert_same(expected, actual)
+    end
+  end
+
   def test_follow_takes_as_value_equal_to_the_first_one
     assert_equal([7], followed_who('(and (exists foo) (as who assignee))'), 'The value of the query must win')
   end
