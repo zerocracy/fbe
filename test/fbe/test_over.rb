@@ -15,6 +15,16 @@ class TestOver < Fbe::Test
     refute(Fbe.over?(global: {}, options: Judges::Options.new({ 'testing' => true }), loog: Loog::NULL))
   end
 
+  def test_expired_deadlines_stop_without_a_quota_request
+    url = 'https://api.github.com/rate_limit'
+    stub_request(:get, url).to_return(status: 401, body: '{"message":"Bad credentials"}')
+    options = Judges::Options.new({ 'github_token' => 'test-token', 'timeout' => 60, 'lifetime' => 60 })
+    now = Time.now
+    assert(Fbe.over?(global: {}, options:, loog: Loog::NULL, epoch: now - 120, kickoff: now))
+    assert(Fbe.over?(global: {}, options:, loog: Loog::NULL, epoch: now, kickoff: now - 120))
+    assert_not_requested(:get, url)
+  end
+
   def test_check_off_quota_enabled
     global = {}
     options = Judges::Options.new({ 'testing' => true })
