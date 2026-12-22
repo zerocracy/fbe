@@ -1344,4 +1344,23 @@ class TestGitHubGraph < Fbe::Test
       assert_equal(%w[login], c['author'].keys)
     end
   end
+
+  def test_pull_request_reviews_handles_nil_nodes
+    WebMock.disable_net_connect!
+    graph = Fbe::Graph.new(token: 'fake')
+    graph.define_singleton_method(:query) do |_qry|
+      {
+        'repository' => {
+          'pr_1' => {
+            'id' => 'PR_1',
+            'number' => 1,
+            'reviews' => { 'nodes' => nil, 'pageInfo' => { 'hasNextPage' => false, 'endCursor' => nil } }
+          }
+        }
+      }
+    end
+    res = graph.pull_request_reviews('foo', 'bar', pulls: [[1, nil]])
+    assert_equal(1, res.size)
+    assert_empty(res.first['reviews'])
+  end
 end
