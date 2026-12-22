@@ -848,8 +848,8 @@ class Fbe::FakeOctokit # rubocop:disable Metrics/ClassLength
         }
       end
     closed = query.include?('closed:') || query.include?('is:closed')
-    found.merge(
-      items: found[:items].map do |i|
+    items =
+      found[:items].map do |i|
         item = {
           state: closed ? 'closed' : 'open',
           closed_at: (i.dig(:pull_request, :merged_at) || Time.parse('2024-08-24 19:00:00 UTC') if closed),
@@ -858,7 +858,8 @@ class Fbe::FakeOctokit # rubocop:disable Metrics/ClassLength
         item[:pull_request] ||= { merged_at: nil } if query.include?('type:pr')
         item
       end
-    )
+    items = closures(query, items)
+    found.merge(items:, total_count: items.size)
   end
 
   def commits_since(repo, _since)
@@ -1816,6 +1817,27 @@ class Fbe::FakeOctokit # rubocop:disable Metrics/ClassLength
         contributions: 1
       }
     ]
+  end
+
+  private
+
+  # Apply the inclusive closure interval used by the quality-of-service judge.
+  # A date covers its whole UTC day. A timestamp selects the exact instant.
+  def closures(query, items)
+    return items if query.match?(/\bOR\b|["()]/)
+    range = /(?:\A|\s)closed:(\S+?)\.\.(\S+)(?=\s|\z)/.match(query)
+    return items unless range
+    range.captures.zip(%i[>= <=]).reduce(items) do |selected, (value, operator)|
+      next selected if value == '*'
+      date = !value.include?('T')
+      bound = date ? Date.iso8601(value) : Time.iso8601(value)
+      selected.select do |item|
+        time = item[:closed_at]
+        (date ? time.getutc.to_date : time).public_send(operator, bound)
+      end
+    end
+  rescue ArgumentError
+    items
   end
 end
 
