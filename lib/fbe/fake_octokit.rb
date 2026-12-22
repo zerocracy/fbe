@@ -971,7 +971,9 @@ class Fbe::FakeOctokit # rubocop:disable Metrics/ClassLength
     }
   end
 
-  def issue_timeline(_repo, _issue, _options = {})
+  def issue_timeline(repo, issue, _options = {})
+    label = issue_events(repo, issue).find { |event| event[:event] == 'labeled' }
+    repository = { id: name_to_number(repo), full_name: repo }
     [
       {
         event: 'renamed',
@@ -989,21 +991,7 @@ class Fbe::FakeOctokit # rubocop:disable Metrics/ClassLength
         },
         created_at: random_time
       },
-      {
-        event: 'labeled',
-        actor: {
-          id: 888,
-          login: 'torvalds'
-        },
-        repository: {
-          id: name_to_number('yegor256/judges'),
-          full_name: 'yegor256/judges'
-        },
-        label: {
-          name: 'bug'
-        },
-        created_at: random_time
-      },
+      label&.to_attrs&.merge(repository:),
       {
         node_id: 'ITAE_examplevq862Ga8lzwAAAAQZanzv',
         event: 'issue_type_added',
@@ -1030,7 +1018,7 @@ class Fbe::FakeOctokit # rubocop:disable Metrics/ClassLength
         },
         created_at: random_time
       }
-    ]
+    ].compact
   end
 
   def repository_events(repo, _options = {}) # rubocop:disable Metrics/MethodLength

@@ -1715,6 +1715,19 @@ class TestOcto < Fbe::Test
     assert_equal(3, result[:total_count])
   end
 
+  def test_fake_label_event_matches_the_timeline
+    client = Fbe::FakeOctokit.new
+    repo = 'zerocracy/fbe'
+    label = client.issue_events(repo, 42).find { |event| event[:event] == 'labeled' }
+    timeline = client.issue_timeline(repo, 42).find { |event| event[:event] == 'labeled' }
+    assert_equal(label[:actor][:id], timeline[:actor][:id])
+    assert_equal(label[:created_at], timeline[:created_at])
+    assert_equal(label[:label][:name], timeline[:label][:name])
+    assert_equal(repo, timeline[:repository][:full_name])
+    assert_equal(client.repository(repo)[:id], timeline[:repository][:id])
+    assert_empty(client.issue_timeline(repo, 120).select { |event| event[:event] == 'labeled' })
+  end
+
   def test_fake_issue_timeline
     o = Fbe.octo(loog: Loog::NULL, global: {}, options: Judges::Options.new({ 'testing' => true }))
     events = o.issue_timeline('yegor256/test', 42)
