@@ -532,4 +532,40 @@ class TestOverwrite < Fbe::Test
     assert_equal([2], result['foo'], 'the overwrite did not keep only the new value')
     assert_equal(['x'], result['bar'], 'the other property was lost')
   end
+
+  def test_overwrites_fact_by_string_identifier_with_special_chars
+    [
+      'simple value',
+      "with 'single' and \"double\" quotes",
+      'path\\with\\backslashes',
+      'trailing\\',
+      'has (parens) and $dollar'
+    ].each do |ident|
+      fb = Factbase.new
+      f = fb.insert
+      f.tag = ident
+      f.bar = 'old'
+      Fbe.overwrite(f, 'bar', 'new', fb:, fid: 'tag')
+      found = fb.query('(exists tag)').each.select { |x| x['tag']&.first == ident }
+      assert_equal(1, found.size)
+      assert_equal(['new'], found.first['bar'])
+      Fbe.overwrite(found.first, { bar: 'newer', baz: 'added' }, fb:, fid: 'tag')
+      again = fb.query('(exists tag)').each.select { |x| x['tag']&.first == ident }
+      assert_equal(1, again.size)
+      assert_equal(['newer'], again.first['bar'])
+      assert_equal(['added'], again.first['baz'])
+    end
+  end
+
+  def test_overwrites_fact_by_time_identifier
+    fb = Factbase.new
+    stamp = Time.parse('2026-03-15T12:34:56Z')
+    f = fb.insert
+    f.when = stamp
+    f.bar = 'old'
+    Fbe.overwrite(f, 'bar', 'new', fb:, fid: 'when')
+    found = fb.query("(eq when #{stamp.utc.iso8601})").each.to_a
+    assert_equal(1, found.size)
+    assert_equal(['new'], found.first['bar'])
+  end
 end
