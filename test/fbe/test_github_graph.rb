@@ -1277,6 +1277,22 @@ class TestGitHubGraph < Fbe::Test
     assert_equal(1, result['releases'], "a release published after the till moment is counted, seed: #{seed}")
   end
 
+  def test_counts_a_release_once_across_overlapping_pages
+    graph = Fbe::Graph.new(token: 'fake')
+    pages = [%w[R1 R2], %w[R2], %w[R2 R3]]
+    requests = []
+    graph.define_singleton_method(:query) do |qry|
+      requests << qry
+      nodes = pages.shift.map { |id| { 'id' => id, 'isDraft' => false, 'publishedAt' => '2025-03-01T12:00:00Z' } }
+      info = { 'endCursor' => "C#{requests.size}", 'hasNextPage' => !pages.empty? }
+      { 'repository' => { 'releases' => { 'nodes' => nodes, 'pageInfo' => info } } }
+    end
+    result = graph.total_releases_published('foo', 'bar', Time.utc(2025, 1), till: Time.utc(2025, 4))
+    assert_equal(3, result['releases'])
+    assert_equal(3, requests.size)
+    requests.each { |query| assert_match(/nodes\s*\{\s*id\b/, query) }
+  end
+
   def test_total_releases_published_reads_past_the_first_page
     WebMock.disable_net_connect!
     graph = Fbe::Graph.new(token: 'fake')
