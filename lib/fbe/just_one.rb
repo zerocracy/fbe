@@ -3,11 +3,8 @@
 # SPDX-FileCopyrightText: Copyright (c) 2024-2026 Zerocracy
 # SPDX-License-Identifier: MIT
 
-require 'others'
-require 'time'
 require_relative '../fbe'
-require_relative 'fb'
-require_relative 'same'
+require_relative 'if_absent'
 
 # Ensures exactly one fact exists with the specified attributes in the factbase.
 #
@@ -34,36 +31,7 @@ require_relative 'same'
 # @return [Factbase::Fact] The existing or newly created fact
 # @raise [Fbe::Error] When no block is given
 # @note System attributes (_id, _time, _version) are ignored when matching
-def Fbe.just_one(fb: Fbe.fb)
+def Fbe.just_one(fb: Fbe.fb, &)
   raise(Fbe::Error, 'A block is required by just_one') unless block_given?
-  attrs = {}
-  f =
-    others(map: attrs) do |*args|
-      k = args[0]
-      if k.end_with?('=')
-        v = args[1]
-        raise(Fbe::Error, "Can't set #{k[0..-2]} to nil") if v.nil?
-        raise(Fbe::Error, "Can't set #{k[0..-2]} to empty string") if v.is_a?(String) && v.empty?
-        @map[k[0..-2].to_sym] = v
-      else
-        @map[k.to_sym]
-      end
-    end
-  yield(f)
-  q = attrs.except(:_id, :_time, :_version).map do |k, v|
-    raise(Fbe::Error, "Can't match #{k} by an array, only by one value") if v.is_a?(Array)
-    vv = v.to_s
-    if v.is_a?(String)
-      vv = "'#{vv.gsub('\\', '\\\\\\\\').gsub('"', '\\\\"').gsub("'", "\\\\'")}'"
-    elsif v.is_a?(Time)
-      vv = v.utc.iso8601
-    end
-    "(eq #{k} #{vv})"
-  end.join(' ')
-  q = "(and #{q})"
-  before = fb.query(q).each.find { |f| Fbe.same?(f, attrs) }
-  return before unless before.nil?
-  n = fb.insert
-  attrs.each { |k, v| n.public_send(:"#{k}=", v) }
-  n
+  Fbe.if_absent(fb:, always: true, &)
 end
