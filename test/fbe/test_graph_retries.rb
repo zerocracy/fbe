@@ -38,6 +38,21 @@ class TestGraphRetries < Fbe::Test
     end
   end
 
+  def test_graph_disconnect_retries_reads
+    [EOFError, Errno::ECONNRESET].each do |error|
+      WebMock.reset!
+      stub_request(:post, endpoint).to_raise(error).then.to_return(status: 200, body: success)
+      assert_equal('octocat', graph.query('{ viewer { login } }').viewer.login)
+      assert_requested(:post, endpoint, times: 2)
+    end
+  end
+
+  def test_graph_disconnect_does_not_retry_mutations
+    stub_request(:post, endpoint).to_raise(Errno::ECONNRESET)
+    assert_raises(Errno::ECONNRESET) { graph.query('mutation { update { login } }') }
+    assert_requested(:post, endpoint, times: 1)
+  end
+
   def test_preserves_timeout_after_four_retries
     error = Net::ReadTimeout.new('last timeout')
     stub_request(:post, endpoint).to_raise(Net::ReadTimeout.new('first timeout')).times(4).then.to_raise(error)
