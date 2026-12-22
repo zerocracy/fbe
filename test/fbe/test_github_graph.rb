@@ -354,6 +354,34 @@ class TestGitHubGraph < Fbe::Test
     assert_equal(%w[C1 C2], threads.first['comments']['nodes'].map { |c| c['id'] }, 'GraphQL answers are frozen')
   end
 
+  def test_keeps_each_comment_once_when_pages_overlap
+    first = [{ 'id' => 'C1', 'body' => 'same' }, { 'id' => 'C2', 'body' => 'first' }].freeze
+    thread = {
+      'id' => 'T1', 'isResolved' => true,
+      'comments' => { 'nodes' => first, 'pageInfo' => { 'hasNextPage' => true, 'endCursor' => 'c2' } }
+    }
+    last = { 'hasNextPage' => false, 'endCursor' => 'c3' }
+    second = [{ 'id' => 'C2', 'body' => 'edited' }, nil, { 'id' => 'C3', 'body' => 'same' }]
+    pages = [
+      { 'repository' => { 'pullRequest' => { 'reviewThreads' => { 'nodes' => [thread] } } } },
+      { 'node' => { 'comments' => { 'nodes' => second, 'pageInfo' => last } } }
+    ]
+    g = Fbe::Graph.new(token: 'fake')
+    comments = g.stub(:query, ->(_q) { pages.shift }) { g.resolved_conversations('foo', 'bar', 42) }.first['comments']
+    assert_equal([*first, second.last], comments['nodes'])
+    assert_equal(last, comments['pageInfo'])
+    assert_empty(pages)
+  end
+
+  def test_does_not_collapse_comments_without_ids
+    nodes = [{ 'body' => 'one' }, { 'body' => 'two' }]
+    thread = { 'id' => 'T1', 'isResolved' => true, 'comments' => { 'nodes' => nodes } }
+    data = { 'repository' => { 'pullRequest' => { 'reviewThreads' => { 'nodes' => [thread] } } } }
+    g = Fbe::Graph.new(token: 'fake')
+    result = g.stub(:query, data) { g.resolved_conversations('foo', 'bar', 42) }
+    assert_equal(nodes, result.first.dig('comments', 'nodes'))
+  end
+
   def test_quotes_a_branch_name_that_carries_a_quote
     g = Fbe::Graph.new(token: 'fake')
     history = Struct.new(:history).new(Struct.new(:total_count).new(7))
