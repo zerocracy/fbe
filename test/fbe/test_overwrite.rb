@@ -236,12 +236,13 @@ class TestOverwrite < Fbe::Test
     f.foo = 42
     f.bar = 'hey you друг'
     f.many = 3
+    f.many = 3
     f.many = 3.14
     Fbe.overwrite(f, { foo: 55 }, fb:)
     result = fb.query('(always)').each.to_a.first
     assert_equal(55, result['foo'].first)
     assert_equal('hey you друг', result['bar'].first)
-    assert_equal(2, result['many'].size)
+    assert_equal([3, 3, 3.14], result['many'])
   end
 
   def test_overwrite_with_hash_empty_hash
