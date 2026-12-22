@@ -1724,6 +1724,27 @@ class TestOcto < Fbe::Test
     assert_match(/issue_type_/, events[3][:event])
   end
 
+  def test_fake_issue_timeline_keeps_the_requested_repository
+    client = Fbe::FakeOctokit.new
+    ['zerocracy/fbe', 'other/project', 1439, 810].each do |repo|
+      expected = client.repository(repo)
+      events = client.issue_timeline(repo, 42)
+      refute_empty(events)
+      assert(events.all? { |item| item.dig(:repository, :id) == expected[:id] })
+      assert(events.all? { |item| item.dig(:repository, :full_name) == expected[:full_name] })
+    end
+  end
+
+  def test_fake_issue_timeline_keeps_repository_values_independent
+    client = Fbe::FakeOctokit.new
+    repo = +'zerocracy/fbe'
+    events = client.issue_timeline(repo, 42)
+    events.first.dig(:repository, :full_name).replace('other/project')
+    assert_equal('zerocracy/fbe', repo)
+    assert_equal('zerocracy/fbe', events.last.dig(:repository, :full_name))
+    assert_equal('zerocracy/fbe', client.issue_timeline('zerocracy/fbe', 42).first.dig(:repository, :full_name))
+  end
+
   def test_fake_repository_events
     o = Fbe.octo(loog: Loog::NULL, global: {}, options: Judges::Options.new({ 'testing' => true }))
     events = o.repository_events('yegor256/test')
