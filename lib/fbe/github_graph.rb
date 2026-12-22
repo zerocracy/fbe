@@ -85,6 +85,7 @@ class Fbe::Graph # rubocop:disable Metrics/ClassLength
   #   threads.first['comments']['nodes'].first['body'] #=> "Great work!"
   def resolved_conversations(owner, name, number)
     threads = []
+    seen = Set.new
     cursor = nil
     loop do
       after = "after: #{literal(cursor)}, " unless cursor.nil?
@@ -126,7 +127,7 @@ class Fbe::Graph # rubocop:disable Metrics/ClassLength
       break if page.nil?
       threads.concat(page['nodes'] || [])
       break unless page.dig('pageInfo', 'hasNextPage')
-      cursor = page.dig('pageInfo', 'endCursor')
+      cursor = advance(page['pageInfo'], seen)
     end
     threads.filter_map { |thread| with_comments(thread) if thread['isResolved'] }
   end
@@ -628,6 +629,18 @@ class Fbe::Graph # rubocop:disable Metrics/ClassLength
     value
   end
 
+  # Get a fresh cursor for a connection that reports another page.
+  #
+  # @return [String] Cursor for the next request
+  # @raise [Fbe::Error] If the same page would be requested again
+  def advance(info, seen)
+    cursor = info['endCursor']
+    if !cursor.is_a?(String) || cursor.strip.empty? || !seen.add?(cursor)
+      raise(Fbe::Error, 'The review connection returned a missing or repeated cursor')
+    end
+    cursor
+  end
+
   # Reads the rest of the comments of one review thread.
   #
   # @param [Hash] thread The thread, with its first page of comments in it
@@ -637,8 +650,9 @@ class Fbe::Graph # rubocop:disable Metrics/ClassLength
     return thread if comments.nil?
     nodes = comments['nodes'].to_a
     info = comments['pageInfo'] || {}
-    cursor = info['endCursor']
+    seen = Set.new
     while info['hasNextPage']
+      cursor = advance(info, seen)
       page =
         query(
           <<~GRAPHQL
@@ -667,7 +681,6 @@ class Fbe::Graph # rubocop:disable Metrics/ClassLength
       break if page.nil?
       nodes += page['nodes'] || []
       info = page['pageInfo'] || {}
-      cursor = info['endCursor']
     end
     thread.merge('comments' => comments.merge('nodes' => nodes, 'pageInfo' => info))
   end
