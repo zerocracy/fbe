@@ -14,6 +14,14 @@ require_relative '../test__helper'
 # Copyright:: Copyright (c) 2024-2026 Zerocracy
 # License:: MIT
 class TestIterate < Fbe::Test
+  def test_convenience_documented_example
+    assert_documented_example('Iterate through repositories processing issues', 'issue', 'issues_iterator')
+  end
+
+  def test_class_documented_example
+    assert_documented_example('Processing pull requests with state management', 'pull_request', 'pull_requests')
+  end
+
   def test_quota_unaware_runs_while_off_quota
     assert_equal([1], scanned_off_quota { quota_unaware }, 'An unaware iterator must still reach its block')
   end
@@ -121,13 +129,27 @@ class TestIterate < Fbe::Test
   def test_raises_when_label_not_in_snake_case
     opts = Judges::Options.new(['repositories=foo/bar', 'testing=true'])
     fb = Fbe.fb(fb: Factbase.new, global: {}, options: opts, loog: Loog::NULL)
-    assert_raises(StandardError) do
-      Fbe.iterate(fb:, loog: Loog::NULL, global: {}, options: opts, epoch: Time.now, kickoff: Time.now) do
-        as('kebab-case')
-        by('(plus 1 1)')
-        over { |_, nxt| nxt }
+    e =
+      assert_raises(Fbe::Error) do
+        Fbe.iterate(fb:, loog: Loog::NULL, global: {}, options: opts, epoch: Time.now, kickoff: Time.now) do
+          as('kebab-case')
+          by('(plus 1 1)')
+          over { |_, nxt| nxt }
+        end
       end
-    end
+    assert_includes(e.message, "Wrong label format 'kebab-case'")
+  end
+
+  def test_raises_when_since_is_not_an_integer
+    opts = Judges::Options.new(['repositories=foo/bar', 'testing=true'])
+    fb = Fbe.fb(fb: Factbase.new, global: {}, options: opts, loog: Loog::NULL)
+    e =
+      assert_raises(Fbe::Error) do
+        Fbe.iterate(fb:, loog: Loog::NULL, global: {}, options: opts, epoch: Time.now, kickoff: Time.now) do
+          since!('abc')
+        end
+      end
+    assert_equal('The "since" must be an Integer', e.message)
   end
 
   def test_raises_when_label_clashes_with_marker_property
@@ -366,6 +388,30 @@ class TestIterate < Fbe::Test
       end
     end
     assert_equal(4, results.size)
+  end
+
+  def test_goes_on_when_unaware_of_an_exhausted_budget
+    base = ['repositories=foo/bar', 'testing=true']
+    {
+      'lifetime_unaware' => [['lifetime=1'], Time.now - 3600, Time.now],
+      'timeout_unaware' => [['timeout=1'], Time.now, Time.now - 3600]
+    }.each do |setter, (extra, epoch, kickoff)|
+      opts = Judges::Options.new(base + extra)
+      global = {}
+      fb = Fbe.fb(fb: Factbase.new, global:, options: opts, loog: Loog::NULL)
+      seen = []
+      Fbe.iterate(fb:, loog: Loog::NULL, global:, options: opts, epoch:, kickoff:) do
+        as('unaware')
+        by('(plus $before 1)')
+        repeats(1)
+        public_send(setter)
+        over do |_, nxt|
+          seen << nxt
+          nxt
+        end
+      end
+      assert_equal(1, seen.size, "nothing was processed with #{setter}")
+    end
   end
 
   def test_all_repos_restart_causes_exit
@@ -790,6 +836,36 @@ class TestIterate < Fbe::Test
   end
 
   private
+
+  def assert_documented_example(title, what, label)
+    saved = [$fb, $loog, $options, $global]
+    options = Judges::Options.new(['repositories=foo/bar', 'testing=true'])
+    loog = Loog::Buffer.new
+    global = {}
+    fb = Factbase.new
+    [3, 1, 2].each do |number|
+      fb.insert.then do |fact|
+        fact.what = what
+        fact.number = number
+        fact.repository = 3_861_188_962
+      end
+    end
+    context = Object.new.instance_eval { binding }
+    { fb:, loog:, options:, global:, epoch: Time.now, kickoff: Time.now }.each do |key, value|
+      context.local_variable_set(key, value)
+    end
+    source = File.read(File.expand_path('../../lib/fbe/iterate.rb', __dir__))
+    code = source.match(/# @example #{Regexp.escape(title)}\n((?:#   .*\n)+)/)[1]
+    $fb = fb
+    $loog = loog
+    $options = options
+    $global = global
+    context.eval(code.lines.map { |line| line.delete_prefix('#   ') }.join)
+    assert_equal(3, fb.query('(eq what "iterate")').each.first[label].first)
+    assert_equal(%w[1 2 3], loog.to_s.scan(/Processing .* #(\d+) in repository/).flatten)
+  ensure
+    $fb, $loog, $options, $global = saved
+  end
 
   def scanned_off_quota(&setup)
     opts = Judges::Options.new(['repositories=foo/bar', 'testing=true'])
