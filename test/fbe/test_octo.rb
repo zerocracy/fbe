@@ -1788,6 +1788,35 @@ class TestOcto < Fbe::Test
     assert_equal(2, comments.size)
   end
 
+  def test_fake_review_reaction_links_follow_the_repository
+    client = Fbe.octo(loog: Loog::NULL, global: {}, options: Judges::Options.new({ 'testing' => true }))
+    comments = client.pull_request_comments('foo/bazz', 42)
+    comments.each do |comment|
+      link = "https://api.github.com/repos/foo/bazz/pulls/comments/#{comment[:id]}/reactions"
+      assert_equal(link, comment[:reactions][:url])
+      reaction = client.pull_request_review_comment_reactions('foo/bazz', comment[:id])
+      assert_equal(reaction, client.pull_request_review_comment_reactions(810, comment[:id]))
+    end
+    assert_equal(comments, client.review_comments(810, 42))
+  end
+
+  def test_fake_reactions_belong_to_individual_comments
+    client = Fbe::FakeOctokit.new
+    repo = 'zerocracy/baza'
+    issue = client.issue_comments(repo, 172)
+    review = client.pull_request_comments(repo, 172)
+    reactions =
+      issue.flat_map { |comment| client.issue_comment_reactions(repo, comment[:id]) } +
+      review.flat_map { |comment| client.pull_request_review_comment_reactions(repo, comment[:id]) }
+    total = (issue + review).sum { |comment| comment.dig(:reactions, :total_count) }
+    assert_equal(4, total)
+    assert_equal(total, reactions.uniq { |item| item[:id] }.size)
+    first = issue.first[:id]
+    assert_equal(reactions.first[:id], client.issue_comment_reactions(repo, first).first[:id])
+    refute_equal(reactions.first[:id], client.issue_comment_reactions('foo/bar', first).first[:id])
+    refute_equal(reactions.first[:id], client.pull_request_review_comment_reactions(repo, first).first[:id])
+  end
+
   def test_fake_issue_comment_reactions
     o = Fbe.octo(loog: Loog::NULL, global: {}, options: Judges::Options.new({ 'testing' => true }))
     reactions = o.issue_comment_reactions('yegor256/test', 1_709_082_318)
