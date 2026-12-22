@@ -281,7 +281,8 @@ class Fbe::Iterate
     started = Time.now
     restarted = []
     markers = {}
-    @fb.query("(and (eq what 'iterate') (eq where 'github'))").each do |f|
+    query = "(and (eq what 'iterate') (eq where 'github'))"
+    @fb.query(query).each do |f|
       r = f['repository']&.first
       next if r.nil? || markers.key?(r)
       v = f[@label.to_s]&.first
@@ -365,6 +366,10 @@ class Fbe::Iterate
         next unless latest[repo].is_a?(Integer)
         next if latest[repo] == starts[repo]
         f =
+          if markers.key?(repo)
+            @fb.query("(and #{query} (eq repository #{repo}) (exists #{@label}))").each.first
+          end
+        f ||=
           Fbe.if_absent(fb: @fb, always: true) do |n|
             n.what = 'iterate'
             n.where = 'github'
