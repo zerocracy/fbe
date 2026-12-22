@@ -17,6 +17,8 @@ require_relative 'answer'
 #
 # @note Every public method of {Fbe::FakeOctokit} goes through this
 class Fbe::FakeOctokit::Sawyered < Module
+  LOCAL = %i[last_response auto_paginate auto_paginate= rate_limit rate_limit! name_to_number random_time].freeze
+
   # Builds the module and puts a wrapper around each of the given methods.
   #
   # @param [Array<Symbol>] methods The methods to wrap
@@ -25,6 +27,7 @@ class Fbe::FakeOctokit::Sawyered < Module
     wrap = method(:resource)
     methods.each do |m|
       define_method(m) do |*args, **kwargs, &block|
+        @rels = nil unless LOCAL.include?(m)
         answer = super(*args, **kwargs, &block)
         next answer unless answer.is_a?(Hash) || answer.is_a?(Array)
         wrap.call(answer, @agent ||= Sawyer::Agent.new('https://api.github.com'))

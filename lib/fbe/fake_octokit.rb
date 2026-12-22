@@ -880,23 +880,40 @@ class Fbe::FakeOctokit # rubocop:disable Metrics/ClassLength
   # Lists commits on a repository.
   #
   # @param [String] repo Repository name ('owner/repo')
-  # @param [Hash] _options Additional options (not used in mock, e.g. +per_page+)
+  # @param [Hash] options Page number and number of commits per page
   # @return [Array<Hash>] Array of commit hashes
   # @example
   #   client.commits('octocat/Hello-World', per_page: 1)
   #   # => [{:sha=>"a1b2c3d4e5f6a1b2c3d4e5f6", :stats=>{:total=>123}}]
-  def commits(repo, _options = {})
-    commits_since(repo, nil)
+  def commits(repo, options = {})
+    opts = options.transform_keys(&:to_sym)
+    size = Integer(opts[:per_page].to_s, 10, exception: false)
+    pages = commits_since(repo, nil).each_slice(size&.positive? ? [size, 100].min : 30).to_a
+    number = [Integer(opts[:page].to_s, 10, exception: false) || 1, 1].max
+    @rels = {}
+    return [] if number > pages.size
+    return pages.drop(number - 1).flatten!(1) if auto_paginate
+    links = {}
+    if number > 1
+      links[:first] = 1
+      links[:prev] = number - 1
+    end
+    if number < pages.size
+      links[:next] = number + 1
+      links[:last] = pages.size
+    end
+    @rels = links.transform_values { |n| Veil.new(nil, get: Veil.new(nil, data: pages[n - 1])) }
+    pages[number - 1]
   end
 
   # Returns the last HTTP response, used to read pagination links.
   #
-  # @return [Object] An object with a +rels+ method that returns an empty Hash
+  # @return [Object] An object with the pagination relations of the last response
   # @example
   #   fake_client = Fbe::FakeOctokit.new
   #   fake_client.last_response.rels[:last] #=> nil
   def last_response
-    Veil.new(nil, rels: {})
+    Veil.new(nil, rels: @rels || {})
   end
 
   # Performs a raw GET request against an arbitrary API path.
