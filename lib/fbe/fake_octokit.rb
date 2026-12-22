@@ -432,13 +432,14 @@ class Fbe::FakeOctokit # rubocop:disable Metrics/ClassLength
     repo = name.is_a?(Integer) ? 'yegor256/test' : name
     repo = 'zerocracy/baza' if name == 1439
     repo = 'foo/bazz' if name == 810
+    key = name.to_s.downcase
     {
       id: name_to_number(name),
       full_name: repo,
       default_branch: 'master',
       private: false,
       owner: {
-        login: name.to_s.split('/')[0], id: name.to_s.start_with?('zerocracy/') ? 24_234_201 : 526_301,
+        login: name.to_s.split('/')[0], id: key.start_with?('zerocracy/') ? 24_234_201 : 526_301,
         site_admin: false
       },
       html_url: "https://github.com/#{name}",
@@ -448,7 +449,7 @@ class Fbe::FakeOctokit # rubocop:disable Metrics/ClassLength
       created_at: random_time,
       updated_at: random_time,
       pushed_at: random_time,
-      size: name == 'yegor256/empty-repo' ? 0 : 470,
+      size: key == 'yegor256/empty-repo' ? 0 : 470,
       stargazers_count: 1,
       watchers_count: 1,
       language: 'Ruby',
@@ -459,7 +460,7 @@ class Fbe::FakeOctokit # rubocop:disable Metrics/ClassLength
       has_pages: false,
       has_discussions: false,
       forks_count: 0,
-      archived: name == 'zerocracy/datum',
+      archived: key == 'zerocracy/datum',
       disabled: false,
       open_issues_count: 6,
       license: { key: 'mit', name: 'MIT License' },
