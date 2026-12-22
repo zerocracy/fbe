@@ -142,6 +142,18 @@ class TestAward < Fbe::Test
     end
   end
 
+  def test_bylaw_keeps_a_placeholder_inside_a_comparison_literal
+    award = Fbe::Award.new('(award (give (if (eq label "${tag}") 10 0) "matching"))')
+    assert_equal(10, award.bill(label: '${tag}').points)
+    assert_includes(award.bylaw.markdown, '_label_ = "$\{tag\}"')
+  end
+
+  def test_bylaw_distinguishes_a_markdown_label_from_a_variable
+    award = Fbe::Award.new('(award (give (if (eq label "_label_") 10 0) "matching"))')
+    assert_equal(0, award.bill(label: 'other').points)
+    assert_includes(award.bylaw.markdown, '_label_ = "\_label\_"')
+  end
+
   def test_renders_each_operator_in_the_bylaw
     {
       '(lt a 5)' => '_a_ < **5**',
