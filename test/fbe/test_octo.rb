@@ -1685,6 +1685,24 @@ class TestOcto < Fbe::Test
     assert_equal(123, commits[0][:stats][:total])
   end
 
+  def test_fake_commits_since_excludes_future_windows
+    client = Fbe::FakeOctokit.new
+    assert_empty(client.commits_since('foo/bar', Time.now + 86_400))
+    assert_empty(client.commits('foo/bar', since: (Time.now + 86_400).utc.iso8601))
+  end
+
+  def test_fake_commits_since_includes_the_boundary_and_keeps_the_same_dates
+    client = Fbe::FakeOctokit.new
+    entries = client.commits('foo/bar')
+    recent, older = entries.map { |item| item.dig(:commit, :committer, :date) }
+    assert_kind_of(Time, recent)
+    assert_operator(recent, :>, older)
+    assert_equal(entries, client.commits_since('foo/bar', older))
+    assert_equal([entries.first], client.commits_since('foo/bar', older + 1))
+    assert_equal([entries.first], client.commits('foo/bar', since: recent.getlocal('-05:00').iso8601))
+    assert_empty(client.commits_since('foo/bar', recent + 1))
+  end
+
   def test_fake_commits
     o = Fbe.octo(loog: Loog::NULL, global: {}, options: Judges::Options.new({ 'testing' => true }))
     commits = o.commits('yegor256/test', per_page: 1)
