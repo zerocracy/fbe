@@ -43,7 +43,8 @@ def Fbe.delete(fact, *props, fb: Fbe.fb, id: '_id') # rubocop:disable Metrics/Cy
       f = f.instance_variable_get(iv)
     end
     map = f.instance_variable_get(:@map)
-    %w[_id _time _version _job].each { |k| map.delete(k) if before.key?(k) }
+    map.delete('_job')
+    %w[_id _time _version].each { |k| map.delete(k) if before.key?(k) }
     before.each do |k, vv|
       next unless c[k].nil?
       vv.each do |v|
