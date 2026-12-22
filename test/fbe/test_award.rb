@@ -12,6 +12,32 @@ require_relative '../test__helper'
 # Copyright:: Copyright (c) 2024 Yegor Bugayenko
 # License:: MIT
 class TestAward < Fbe::Test
+  def test_refuses_nonfinite_points_before_adding_a_line
+    bill = Fbe::Award::Bill.new
+    bill.line(2.5, 'first')
+    [Float::NAN, Float::INFINITY, -Float::INFINITY].each do |invalid|
+      error = assert_raises(Fbe::Error) { bill.line(invalid, 'invalid') }
+      assert_includes(error.message, 'finite')
+      assert_in_delta(2.5, bill.sum)
+    end
+    bill.line(-1, 'second')
+    assert_equal(2, bill.points)
+  end
+
+  def test_reports_nonfinite_calculations_in_the_award
+    award = Fbe::Award.new('(award (give (times rate 2) "bonus"))')
+    error = assert_raises(Fbe::Error) { award.bill(rate: Float::MAX) }
+    assert_includes(error.message, 'give')
+    assert_includes(error.message, 'finite')
+  end
+
+  def test_refuses_a_nonfinite_total_of_finite_lines
+    bill = Fbe::Award::Bill.new
+    2.times { bill.line(Float::MAX, 'bonus') }
+    assert_raises(Fbe::Error) { bill.sum }
+    assert_raises(Fbe::Error) { bill.points }
+  end
+
   def test_simple
     a = Fbe::Award.new(
       '

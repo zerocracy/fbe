@@ -361,11 +361,13 @@ class Fbe::Award
     # @param [Integer, Float] value The point value to add
     # @param [String] text The explanation for these points
     # @return [nil]
+    # @raise [Fbe::Error] If the point value is not finite
     # @note Zero-valued points are ignored
     # @example
     #   bill = Fbe::Award::Bill.new
     #   bill.line(50, "for code review")
     def line(value, text)
+      raise(Fbe::Error, "The point value must be finite: #{value}") if value.is_a?(Float) && !value.finite?
       text =
         text.gsub(/\$\{([^}]*)\}/) do |_x|
           k = Regexp.last_match[1].to_sym
@@ -390,12 +392,15 @@ class Fbe::Award
     # Calculates the exact sum of all lines, before rounding.
     #
     # @return [Integer, Float] The sum of all point values
+    # @raise [Fbe::Error] If the total overflows
     # @example
     #   bill = Fbe::Award::Bill.new
     #   bill.line(42.5, "for answer")
     #   bill.sum #=> 42.5
     def sum
-      @lines.sum { |l| l[:v] }
+      total = @lines.sum { |l| l[:v] }
+      raise(Fbe::Error, "The total points must be finite: #{total}") unless total.finite?
+      total
     end
 
     # Generates a human-readable summary of the bill.
