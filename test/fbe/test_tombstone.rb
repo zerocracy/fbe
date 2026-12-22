@@ -247,4 +247,36 @@ class TestTombstone < Fbe::Test
     assert_equal((1..15).to_a, ts.issues('github', 1), 'the range was not extended')
     refute(ts.has?('github', 1, 16), 'a number after the range was buried')
   end
+
+  def test_queries_where_with_quotes_and_backslashes
+    ["git'hub", 'git\\hub', "git'\\hub (test)"].each do |where|
+      ts = Fbe::Tombstone.new(fb: Factbase.new)
+      assert_empty(ts.issues(where, 1))
+      refute(ts.has?(where, 1, 42))
+      ts.bury!(where, 1, [42, 43])
+      assert_equal([42, 43], ts.issues(where, 1))
+      assert(ts.has?(where, 1, 42))
+      assert(ts.has?(where, 1, [42, 43]))
+      refute(ts.has?(where, 1, 44))
+    end
+  end
+
+  def test_distinguishes_escaped_and_unescaped_where_values
+    ts = Fbe::Tombstone.new(fb: Factbase.new)
+    ts.bury!("git'hub", 1, 10)
+    ts.bury!("git\\'hub", 1, 20)
+    assert_equal([10], ts.issues("git'hub", 1))
+    assert_equal([20], ts.issues("git\\'hub", 1))
+    assert(ts.has?("git'hub", 1, 10))
+    refute(ts.has?("git'hub", 1, 20))
+    assert(ts.has?("git\\'hub", 1, 20))
+    refute(ts.has?("git\\'hub", 1, 10))
+  end
+
+  def test_handles_empty_issue_array_with_special_where
+    ts = Fbe::Tombstone.new(fb: Factbase.new)
+    ts.bury!("git'hub", 1, 10)
+    refute(ts.has?("git'hub", 1, []))
+    assert_equal([10], ts.issues("git'hub", 1))
+  end
 end
