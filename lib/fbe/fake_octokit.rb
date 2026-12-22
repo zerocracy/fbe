@@ -783,8 +783,9 @@ class Fbe::FakeOctokit # rubocop:disable Metrics/ClassLength
   #   client.search_issues('repo:foo/bar type:issue closed:>2024-08-01')[:items].first[:closed_at]
   #   # => 2024-08-21 19:00:00 UTC
   def search_issues(query, _options = {})
+    pull = query.scan(/(?:[^\s"]+|"[^"]*")+/).intersect?(%w[type:pr is:pr])
     found =
-      if query.include?('type:pr') && query.include?('is:unmerged')
+      if pull && query.include?('is:unmerged')
         {
           total_count: 1,
           incomplete_results: false,
@@ -796,7 +797,7 @@ class Fbe::FakeOctokit # rubocop:disable Metrics/ClassLength
             }
           ]
         }
-      elsif query.include?('type:pr') && query.include?('is:merged')
+      elsif pull && query.include?('is:merged')
         {
           total_count: 1,
           incomplete_results: false,
@@ -810,7 +811,7 @@ class Fbe::FakeOctokit # rubocop:disable Metrics/ClassLength
             }
           ]
         }
-      elsif query.include?('type:pr')
+      elsif pull
         {
           total_count: 2,
           incomplete_results: false,
@@ -855,7 +856,7 @@ class Fbe::FakeOctokit # rubocop:disable Metrics/ClassLength
           closed_at: (i.dig(:pull_request, :merged_at) || Time.parse('2024-08-24 19:00:00 UTC') if closed),
           user: { login: 'yegor256', id: 526_301, type: 'User' }
         }.merge(i)
-        item[:pull_request] ||= { merged_at: nil } if query.include?('type:pr')
+        item[:pull_request] ||= { merged_at: nil } if pull
         item
       end
     )
