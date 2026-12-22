@@ -159,7 +159,9 @@ class Fbe::Middleware::RateLimit < Faraday::Middleware
   def extract_remaining_count(response)
     body = response.body
     body = JSON.parse(body) if body.is_a?(String)
-    value = body.dig('rate', 'remaining') if body.is_a?(Hash)
+    if body.is_a?(Hash)
+      value = body.dig('resources', 'core', 'remaining') || body.dig('rate', 'remaining')
+    end
     value ||= response.headers['x-ratelimit-remaining']
     value.nil? ? nil : Integer(value)
   end
