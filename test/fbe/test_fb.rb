@@ -90,6 +90,18 @@ class TestFb < Fbe::Test
     end
   end
 
+  def test_invalid_job_id_leaves_the_factbase_empty
+    fb = Factbase.new
+    global = {}
+    bad = Judges::Options.new(job_id: '12.5')
+    assert_raises(ArgumentError) { Fbe.fb(fb:, global:, options: bad, loog: Loog::NULL).insert }
+    assert_equal(0, fb.size)
+    good = Judges::Options.new(job_id: '0042')
+    fact = Fbe.fb(fb:, global:, options: good, loog: Loog::NULL).insert
+    assert_equal([1], fact['_id'])
+    assert_equal([42], fact['_job'])
+  end
+
   def test_sets_job
     $fb = Factbase.new
     $global = {}
