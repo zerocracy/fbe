@@ -329,14 +329,20 @@ class Fbe::FakeOctokit # rubocop:disable Metrics/ClassLength
 
   # Gets usage information for a specific workflow run.
   #
-  # @param [String] _repo The repository name
-  # @param [Integer] _id The workflow run ID
+  # @param [String] repo The repository name
+  # @param [Integer] id The workflow run ID
   # @return [Hash] Billing and usage information for the workflow run
   # @example
   #   fake_client = Fbe::FakeOctokit.new
   #   usage = fake_client.workflow_run_usage('octocat/Hello-World', 42)
   #   usage[:run_duration_ms] #=> 53000
-  def workflow_run_usage(_repo, _id)
+  def workflow_run_usage(repo, id)
+    duration = 53_000
+    if (10_438_531_072..10_438_531_078).cover?(id)
+      run = workflow_run(repo, id)
+      seconds = Time.parse(run[:completed_at].to_s) - Time.parse(run[:started_at].to_s)
+      duration = (seconds * 1000).round
+    end
     {
       billable: {
         UBUNTU: {
@@ -350,7 +356,7 @@ class Fbe::FakeOctokit # rubocop:disable Metrics/ClassLength
           ]
         }
       },
-      run_duration_ms: 53_000
+      run_duration_ms: duration
     }
   end
 
