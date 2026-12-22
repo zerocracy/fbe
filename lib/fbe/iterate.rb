@@ -224,6 +224,9 @@ class Fbe::Iterate
     unless label.match?(/\A[_a-z][a-zA-Z0-9_]*\z/)
       raise(Fbe::Error, "Wrong label format '#{label}', use [_a-z][a-zA-Z0-9_]*")
     end
+    if %w[when why details award].include?(label)
+      raise(Fbe::Error, "The label '#{label}' cannot store an integer cursor on an iterate marker")
+    end
     raise(Fbe::Error, "The label '#{label}' clashes with a property of the marker fact") if
       %w[what where repository].include?(label)
     @label = label
