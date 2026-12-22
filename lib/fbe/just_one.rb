@@ -50,18 +50,20 @@ def Fbe.just_one(fb: Fbe.fb)
       end
     end
   yield(f)
+  params = {}
   q = attrs.except(:_id, :_time, :_version).map do |k, v|
     raise(Fbe::Error, "Can't match #{k} by an array, only by one value") if v.is_a?(Array)
     vv = v.to_s
     if v.is_a?(String)
-      vv = "'#{vv.gsub('\\', '\\\\\\\\').gsub('"', '\\\\"').gsub("'", "\\\\'")}'"
+      params[k] = v
+      vv = "$#{k}"
     elsif v.is_a?(Time)
       vv = v.utc.iso8601
     end
     "(eq #{k} #{vv})"
   end.join(' ')
   q = "(and #{q})"
-  before = fb.query(q).each.find { |f| Fbe.same?(f, attrs) }
+  before = fb.query(q).each(fb, params).find { |f| Fbe.same?(f, attrs) }
   return before unless before.nil?
   n = fb.insert
   attrs.each { |k, v| n.public_send(:"#{k}=", v) }
