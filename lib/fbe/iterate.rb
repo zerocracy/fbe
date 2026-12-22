@@ -46,6 +46,7 @@ def Fbe.iterate(
   raise(Fbe::Error, 'The $global is not set') if global.nil?
   raise(Fbe::Error, 'The $options is not set') if options.nil?
   raise(Fbe::Error, 'The $loog is not set') if loog.nil?
+  raise(Fbe::Error, 'A block is required by iterate') unless block_given?
   c = Fbe::Iterate.new(fb:, loog:, options:, global:, epoch:, kickoff:)
   c.instance_eval(&)
 end
@@ -259,7 +260,7 @@ class Fbe::Iterate
   # @yield [Integer, Object] Repository ID and the result from query execution
   # @yieldreturn [Integer] The value to store as "latest" for next iteration
   # @return [nil] Nothing is returned
-  # @raise [Fbe::Error] If block doesn't return an Integer
+  # @raise [Fbe::Error] If the block is missing or does not return an Integer
   # @example Process issues incrementally
   #   iterator.over do |repo_id, issue_number|
   #     fetch_and_process_issue(repo_id, issue_number)
@@ -268,6 +269,7 @@ class Fbe::Iterate
   def over # rubocop:disable Metrics/AbcSize, Metrics/CyclomaticComplexity, Metrics/MethodLength, Metrics/PerceivedComplexity
     raise(Fbe::Error, 'Use "as" first') if @label.nil?
     raise(Fbe::Error, 'Use "by" first') if @query.nil?
+    raise(Fbe::Error, 'A block is required by over') unless block_given?
     seen = {}
     oct = Fbe.octo(loog: @loog, options: @options, global: @global)
     return if Fbe.over?(
