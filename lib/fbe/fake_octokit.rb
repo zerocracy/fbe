@@ -70,15 +70,16 @@ class Fbe::FakeOctokit # rubocop:disable Metrics/ClassLength
 
   # Lists repositories for a user or organization.
   #
-  # @param [String] _user The user/org name (ignored in mock)
+  # @param [String, nil] user Requested login, defaulting to the current account
   # @return [Array<Hash>] Array of repository hashes
   # @example
   #   client.repositories('octocat')
-  #   # => [{:id=>123, :full_name=>"yegor256/judges", ...}, ...]
-  def repositories(_user = nil)
+  #   # => [{:full_name=>"octocat/judges", ...}, ...]
+  def repositories(user = nil)
+    owner = user || 'yegor256'
     [
-      repository('yegor256/judges'),
-      repository('yegor256/factbase')
+      repository("#{owner}/judges"),
+      repository("#{owner}/factbase")
     ]
   end
 
