@@ -287,15 +287,17 @@ class Fbe::Middleware::SqliteStore
           "#{Filesize.from(@maxsize.to_s).pretty}, cleaning up old entries"
         )
         deleted = 0
-        while d.execute(<<~SQL).dig(0, 0) > @maxsize
-          SELECT (page_count - freelist_count) * page_size AS size
-          FROM pragma_page_count(), pragma_freelist_count(), pragma_page_size();
-        SQL
+        loop do
+          pages = d.get_first_value(<<~SQL, [@maxsize])
+            SELECT page_count - freelist_count - (? / page_size)
+            FROM pragma_page_count(), pragma_freelist_count(), pragma_page_size();
+          SQL
+          break unless pages.positive?
           gone = 0
           d.transaction do |t|
-            t.execute(<<~SQL)
+            t.execute(<<~SQL, [[pages, 50].min])
               DELETE FROM cache
-              WHERE key IN (SELECT key FROM cache ORDER BY touched_at LIMIT 50)
+              WHERE key IN (SELECT key FROM cache ORDER BY touched_at LIMIT ?)
             SQL
             gone = t.changes
             deleted += gone
