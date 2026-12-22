@@ -49,7 +49,7 @@ Fbe::SEARCH_METHODS = %i[
 #   or a Filesize string such as '50K' (default: '100K', 100,000 bytes)
 # @param [Hash] global Hash of global options
 # @param [Loog] loog Logging facility
-# @return [Hash] Usually returns a JSON, as it comes from the GitHub API
+# @return [Octokit::Client, Fbe::FakeOctokit] The decorated GitHub client, or a fake one when +testing+ is set
 def Fbe.octo(options: $options, global: $global, loog: $loog) # rubocop:disable Metrics/AbcSize, Metrics/CyclomaticComplexity, Metrics/MethodLength, Metrics/PerceivedComplexity
   raise(Fbe::Error, 'The $global is not set') if global.nil?
   raise(Fbe::Error, 'The $options is not set') if options.nil?
