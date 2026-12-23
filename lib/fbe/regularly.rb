@@ -39,14 +39,16 @@ def Fbe.regularly(area, p_every_days, p_since_days = nil, fb: Fbe.fb, judge: $ju
   interval = pmp.filter_map { |f| f[p_every_days]&.first }.first || 7
   fb.txn do |fbt|
     recent = fbt.query(
-      "(and
-        (eq what 'regularly')
-        (eq judge '#{judge.gsub("'", "\\\\'")}')
-        (gt when (minus (to_time (env 'TODAY' '#{Time.now.utc.iso8601}')) '#{(interval * 86_400).round} seconds')))"
-    ).each.first
+      "(agg
+        (and
+          (eq what 'regularly')
+          (eq judge '#{judge.gsub("'", "\\\\'")}')
+          (gt when (minus (to_time (env 'TODAY' '#{Time.now.utc.iso8601}')) '#{(interval * 86_400).round} seconds')))
+        (max when))"
+    ).one
     if recent
       loog.info(
-        "#{judge} statistics were collected #{recent.when.ago} ago, " \
+        "#{judge} statistics were collected #{recent.ago} ago, " \
         "skipping now (we run it every #{interval} days)"
       )
       next

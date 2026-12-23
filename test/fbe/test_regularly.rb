@@ -165,6 +165,23 @@ class TestRegularly < Fbe::Test
     assert_equal(2, fb.size)
   end
 
+  def test_reports_latest_collection_after_lengthening_interval
+    fb = Factbase.new
+    loog = Loog::Buffer.new
+    now = Time.now
+    [6 * 86_400, 3600].each do |age|
+      entry = fb.insert
+      entry.what = 'regularly'
+      entry.judge = 'stats'
+      entry.when = now - age
+    end
+    Time.stub(:now, now) do
+      Fbe.regularly('quality', 'interval', fb:, judge: 'stats', loog:) { flunk('Already collected') }
+    end
+    assert_includes(loog.to_s, 'stats statistics were collected 1h ago')
+    assert_equal(2, fb.size)
+  end
+
   def test_judge_with_single_quote
     fb = Factbase.new
     fb.txn do |fbt|
