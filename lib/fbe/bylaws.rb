@@ -59,8 +59,10 @@ def Fbe.bylaws(anger: 2, love: 2, paranoia: 2)
   end
   home = File.join(__dir__, '../../assets/bylaws')
   raise(Fbe::Error, "The directory with templates is absent #{home.inspect}") unless File.exist?(home)
-  Dir[File.join(home, '*.fe.liquid')].to_h do |f|
-    formula = Liquid::Template.parse(File.read(f)).render('anger' => anger, 'love' => love, 'paranoia' => paranoia)
+  Dir['*.fe.liquid', base: home].to_h do |f|
+    formula = Liquid::Template.parse(File.read(File.expand_path(f, home))).render(
+      'anger' => anger, 'love' => love, 'paranoia' => paranoia
+    )
     [File.basename(f, '.fe.liquid'), formula]
   end
 end
