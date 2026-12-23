@@ -5,6 +5,7 @@
 
 require 'factbase'
 require 'loog'
+require 'timeout'
 require_relative '../../lib/fbe/regularly'
 require_relative '../test__helper'
 
@@ -23,6 +24,40 @@ class TestRegularly < Fbe::Test
       end
     end
     assert_equal(1, fb.size)
+  end
+
+  def test_concurrent_calls_run_only_once
+    fb = Factbase::SyncFactbase.new(Factbase.new)
+    entered = Queue.new
+    gate = Queue.new
+    runs = Queue.new
+    txn = fb.method(:txn)
+    synchronized =
+      lambda do |&block|
+        entered << true
+        gate.pop
+        txn.call(&block)
+      end
+    fb.stub(:txn, synchronized) do
+      threads =
+        Array.new(2) do
+          Thread.new do
+            Fbe.regularly('pmp', 'interval', fb:, loog: Loog::NULL, judge: 'test') { runs << true }
+          end
+        end
+      begin
+        Timeout.timeout(5) do
+          2.times { entered.pop }
+          2.times { gate << true }
+          threads.each(&:value)
+        end
+      ensure
+        threads.each(&:kill)
+        threads.each(&:join)
+      end
+    end
+    assert_equal(1, runs.size, 'Concurrent calls must execute the judge only once')
+    assert_equal(1, fb.query("(eq what 'regularly')").each.count)
   end
 
   def test_waits_for_a_fractional_interval

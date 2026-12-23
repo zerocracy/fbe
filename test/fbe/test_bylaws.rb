@@ -39,7 +39,7 @@ class TestBylaws < Fbe::Test
       install = File.join(dir, 'release[2]')
       Dir.mkdir(install)
       %w[lib assets rules].each { |entry| FileUtils.cp_r(File.expand_path("../../#{entry}", __dir__), install) }
-      out, status = Open3.capture2e(
+      out, err, status = Open3.capture3(
         RbConfig.ruby, '-I', File.join(install, 'lib'), '-rfbe/bylaws', '-rfbe/fb', '-rjudges/options',
         '-rminitest/mock', '-rjson', '-e', <<~RUBY
           base = Factbase.new
@@ -49,7 +49,7 @@ class TestBylaws < Fbe::Test
           end
         RUBY
       )
-      assert_predicate(status, :success?, out)
+      assert_predicate(status, :success?, err)
       laws, rules = JSON.parse(out)
       assert_equal(Fbe.bylaws, laws)
       assert_includes(rules, File.read(File.join(install, 'rules/basic.fe')))
@@ -78,6 +78,13 @@ class TestBylaws < Fbe::Test
   def test_few_comments_text_excludes_silent_review
     md = Fbe::Award.new(Fbe.bylaws['code-review-was-rewarded']).bylaw.markdown
     assert_includes(md, 'comments made during review, but at least one', md)
+  end
+
+  def test_hoc_threshold_is_not_a_cliff
+    a = Fbe::Award.new(Fbe.bylaws['code-contribution-was-rewarded'])
+    below = a.bill({ hoc: 199, comments: 0, reviews: 1 }).points
+    above = a.bill({ hoc: 200, comments: 0, reviews: 1 }).points
+    assert_operator(below - above, :<=, 8, "one extra hit-of-code costs #{below - above} points")
   end
 
   def test_check_all_bills
@@ -124,13 +131,13 @@ class TestBylaws < Fbe::Test
         { hoc: 180, comments: 7, reviews: 2 } => 24,
         { hoc: 199, comments: 8, reviews: 3 } => 24,
         { hoc: 150, comments: 5, reviews: 1 } => 24,
-        { hoc: 500, comments: 25, reviews: 2 } => 8,
+        { hoc: 500, comments: 25, reviews: 2 } => 18,
         { hoc: 99, comments: 6, reviews: 1 } => 16,
-        { hoc: 200, comments: 0, reviews: 1 } => 16,
-        { hoc: 201, comments: 0, reviews: 1 } => 8,
-        { hoc: 542, comments: 0, reviews: 1 } => 8,
-        { hoc: 799, comments: 0, reviews: 1 } => 8,
-        { hoc: 800, comments: 0, reviews: 1 } => 8,
+        { hoc: 200, comments: 0, reviews: 1 } => 24,
+        { hoc: 201, comments: 0, reviews: 1 } => 18,
+        { hoc: 542, comments: 0, reviews: 1 } => 18,
+        { hoc: 799, comments: 0, reviews: 1 } => 18,
+        { hoc: 800, comments: 0, reviews: 1 } => 18,
         { hoc: 801, comments: 0, reviews: 1 } => 4,
         { hoc: 1_500, comments: 3, reviews: 0 } => 4,
         { hoc: 15_000, comments: 40, reviews: 0 } => 4

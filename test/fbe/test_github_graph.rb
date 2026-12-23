@@ -17,7 +17,38 @@ class TestGitHubGraph < Fbe::Test
     WebMock.disable_net_connect!
     global = {}
     options = Judges::Options.new({ 'testing' => true })
-    Fbe.github_graph(options:, loog: Loog::NULL, global:)
+    graph = Fbe.github_graph(options:, loog: Loog::NULL, global:)
+    assert_instance_of(Fbe::Graph::Fake, graph)
+  end
+
+  def test_creates_real_graph_when_not_testing
+    WebMock.disable_net_connect!
+    global = {}
+    options = Judges::Options.new({ 'github_token' => 'x' })
+    graph = Fbe.github_graph(options:, loog: Loog::NULL, global:)
+    assert_instance_of(Fbe::Graph, graph)
+  end
+
+  def test_prefers_fake_over_token_when_testing
+    WebMock.disable_net_connect!
+    options = Judges::Options.new({ 'testing' => true, 'github_token' => 'x' })
+    graph = Fbe.github_graph(options:, loog: Loog::NULL, global: {})
+    assert_instance_of(Fbe::Graph::Fake, graph)
+  end
+
+  def test_memoizes_graph_inside_one_global
+    WebMock.disable_net_connect!
+    global = {}
+    options = Judges::Options.new({ 'testing' => true })
+    graph = Fbe.github_graph(options:, loog: Loog::NULL, global:)
+    assert_same(graph, Fbe.github_graph(options:, loog: Loog::NULL, global:))
+  end
+
+  def test_builds_own_graph_for_every_global
+    WebMock.disable_net_connect!
+    options = Judges::Options.new({ 'testing' => true })
+    graph = Fbe.github_graph(options:, loog: Loog::NULL, global: {})
+    refute_same(graph, Fbe.github_graph(options:, loog: Loog::NULL, global: {}))
   end
 
   def test_selects_fake_only_for_truthy_testing
@@ -101,6 +132,57 @@ class TestGitHubGraph < Fbe::Test
     assert_same(data, graph.query('{ viewer { login } }'))
   end
 
+  def test_raises_when_path_scoped_error_comes_with_partial_data
+    WebMock.disable_net_connect!
+    graph = Fbe::Graph.new(token: 'x')
+    raw = [{ 'message' => "Could not resolve to a Repository with the name 'x/\u00fc'", 'path' => ['repo_1'] }]
+    GraphQL::Client::Errors.normalize_error_paths({ 'repo_0' => { 'id' => 'a' }, 'repo_1' => nil }, raw)
+    data = Object.new
+    data.define_singleton_method(:errors) { GraphQL::Client::Errors.new(raw, ['data']) }
+    response = Object.new
+    response.define_singleton_method(:errors) { GraphQL::Client::Errors.new(raw) }
+    response.define_singleton_method(:data) { data }
+    fake = Object.new
+    fake.define_singleton_method(:parse) { |q| q }
+    fake.define_singleton_method(:query) { |_parsed| response }
+    graph.define_singleton_method(:client) { fake }
+    assert_raises(Fbe::Error) { graph.query('{ repo_0 { id } repo_1 { id } }') }
+  end
+
+  def test_raises_when_top_level_and_path_scoped_errors_are_both_present
+    WebMock.disable_net_connect!
+    graph = Fbe::Graph.new(token: 'x')
+    raw = [
+      { 'message' => 'Rate limit exceeded' },
+      { 'message' => 'Could not resolve to a Repository', 'path' => ['repository'] }
+    ]
+    GraphQL::Client::Errors.normalize_error_paths({ 'repository' => nil }, raw)
+    data = Object.new
+    data.define_singleton_method(:errors) { GraphQL::Client::Errors.new(raw, ['data']) }
+    response = Object.new
+    response.define_singleton_method(:errors) { GraphQL::Client::Errors.new(raw) }
+    response.define_singleton_method(:data) { data }
+    fake = Object.new
+    fake.define_singleton_method(:parse) { |q| q }
+    fake.define_singleton_method(:query) { |_parsed| response }
+    graph.define_singleton_method(:client) { fake }
+    e = assert_raises(Fbe::Error) { graph.query('{ repository(owner: "x", name: "y") { id } }') }
+    assert_match(/Rate limit exceeded/, e.message)
+  end
+
+  def test_dont_raise_when_data_is_null_and_nothing_failed
+    WebMock.disable_net_connect!
+    graph = Fbe::Graph.new(token: 'x')
+    response = Object.new
+    response.define_singleton_method(:errors) { GraphQL::Client::Errors.new([]) }
+    response.define_singleton_method(:data) { nil }
+    fake = Object.new
+    fake.define_singleton_method(:parse) { |q| q }
+    fake.define_singleton_method(:query) { |_parsed| response }
+    graph.define_singleton_method(:client) { fake }
+    assert_nil(graph.query('{ viewer { login } }'))
+  end
+
   def test_simple_use_graph
     skip("it's a live test, run it manually if you need it")
     WebMock.allow_net_connect!
@@ -138,6 +220,19 @@ class TestGitHubGraph < Fbe::Test
     assert_nil($global)
     assert_nil($options)
     assert_nil($loog)
+  end
+
+  def test_memoizes_graph_across_calls_with_global_variables
+    WebMock.disable_net_connect!
+    $global = {}
+    $options = Judges::Options.new({ 'testing' => true })
+    $loog = Loog::NULL
+    graph = Fbe.github_graph
+    again = Fbe.github_graph
+    $global = nil
+    $options = nil
+    $loog = nil
+    assert_same(graph, again)
   end
 
   def test_with_broken_token
@@ -405,6 +500,43 @@ class TestGitHubGraph < Fbe::Test
         graph.pull_requests_with_reviews('bad-owner', 'bad-repo', Time.parse('2025-08-01T18:00:00Z'))
       end
     assert_includes(error.message, 'bad-owner/bad-repo')
+  end
+
+  def test_pull_request_reviews_when_repository_is_missing
+    WebMock.disable_net_connect!
+    graph = Fbe::Graph.new(token: 'fake')
+    graph.define_singleton_method(:query) do |_qry|
+      { 'errors' => [{ 'message' => 'Could not resolve to a Repository' }] }
+    end
+    error =
+      assert_raises(Fbe::Error) do
+        graph.pull_request_reviews('bad-owner', 'bad-repo', pulls: [[1, nil]])
+      end
+    assert_includes(error.message, 'bad-owner/bad-repo')
+  end
+
+  def test_pull_request_reviews_when_repository_is_null
+    WebMock.disable_net_connect!
+    seed = Random.new_seed
+    owner = "\u00fc-#{Random.new(seed).rand(1_000_000).to_s(36)}"
+    graph = Fbe::Graph.new(token: 'fake')
+    graph.define_singleton_method(:query) do |_qry|
+      { 'repository' => nil }
+    end
+    error =
+      assert_raises(Fbe::Error) do
+        graph.pull_request_reviews(owner, 'bar', pulls: [[7, nil]])
+      end
+    assert_includes(error.message, "#{owner}/bar", "error does not name the repository, seed #{seed}")
+  end
+
+  def test_pull_request_reviews_dont_raise_when_repository_has_no_pulls
+    WebMock.disable_net_connect!
+    graph = Fbe::Graph.new(token: 'fake')
+    graph.define_singleton_method(:query) do |_qry|
+      { 'repository' => {} }
+    end
+    assert_empty(graph.pull_request_reviews('foo', 'bar', pulls: [[7, nil]]))
   end
 
   def test_fake_pull_request_reviews
