@@ -46,6 +46,38 @@ class TestOverwrite < Fbe::Test
     assert_equal(1, fb.size)
   end
 
+  def test_removes_false_when_overwriting_a_multi_valued_property
+    skip_unless_boolean_values_supported
+    fb = Factbase.new
+    fact = fb.insert
+    fact._id = 1
+    fact.flag = true
+    fact.flag = false
+    Fbe.overwrite(fact, 'flag', true, fb:)
+    assert_equal([true], fb.query('(eq _id 1)').first['flag'])
+  end
+
+  def test_keeps_false_when_overwriting_with_multiple_values
+    skip_unless_boolean_values_supported
+    fb = Factbase.new
+    fact = fb.insert
+    fact._id = 1
+    fact.flag = true
+    Fbe.overwrite(fact, 'flag', [true, false], fb:)
+    assert_equal([true, false], fb.query('(eq _id 1)').first['flag'])
+  end
+
+  def test_keeps_only_a_number_when_overwriting_mixed_values
+    skip_unless_boolean_values_supported
+    fb = Factbase.new
+    fact = fb.insert
+    fact._id = 1
+    fact.flag = 1
+    fact.flag = false
+    Fbe.overwrite(fact, 'flag', 1, fb:)
+    assert_equal([1], fb.query('(eq _id 1)').first['flag'])
+  end
+
   def test_simple_overwrite
     fb = Factbase.new
     f = fb.insert
@@ -531,5 +563,17 @@ class TestOverwrite < Fbe::Test
     result = fb.query('(eq _id 1)').each.first
     assert_equal([2], result['foo'], 'the overwrite did not keep only the new value')
     assert_equal(['x'], result['bar'], 'the other property was lost')
+  end
+
+  private
+
+  # Factbase releases without boolean support cannot construct these fixtures.
+  def skip_unless_boolean_values_supported
+    fact = Factbase.new.insert
+    fact.flag = true
+    fact.flag = false
+  rescue ArgumentError => e
+    raise unless e.message.match?(/\AThe type '(?:TrueClass|FalseClass)' of 'flag' is not allowed\z/)
+    skip('This Factbase version does not support boolean property values')
   end
 end
