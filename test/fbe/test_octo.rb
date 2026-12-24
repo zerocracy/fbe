@@ -848,6 +848,21 @@ class TestOcto < Fbe::Test
     assert_equal('https://api.github.com/repos/foo/bazz', bazz[:url])
   end
 
+  def test_fake_repository_returns_short_name
+    fake = Fbe::FakeOctokit.new
+    assert_equal('Hello-World', fake.repository('octocat/Hello-World')[:name])
+    assert_equal('test', fake.repository(42)[:name])
+    assert_equal('baza', fake.repository(1439)[:name])
+    assert_equal('bazz', fake.repository(810)[:name])
+  end
+
+  def test_fake_repository_lists_return_short_names
+    fake = Fbe::FakeOctokit.new
+    [fake.repositories, fake.organization_repositories('zerocracy')].each do |repos|
+      repos.each { |repo| assert_equal(repo[:full_name].split('/').last, repo[:name]) }
+    end
+  end
+
   def test_fake_octokit_direct_repository_url
     fake = Fbe::FakeOctokit.new
     repo = fake.repository('octocat/Hello-World')
