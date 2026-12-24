@@ -46,6 +46,35 @@ class TestOverwrite < Fbe::Test
     assert_equal(1, fb.size)
   end
 
+  def test_removes_false_when_overwriting_a_multi_valued_property
+    fb = Factbase.new
+    fact = fb.insert
+    fact._id = 1
+    fact.flag = true
+    fact.flag = false
+    Fbe.overwrite(fact, 'flag', true, fb:)
+    assert_equal([true], fb.query('(eq _id 1)').first['flag'])
+  end
+
+  def test_keeps_false_when_overwriting_with_multiple_values
+    fb = Factbase.new
+    fact = fb.insert
+    fact._id = 1
+    fact.flag = true
+    Fbe.overwrite(fact, 'flag', [true, false], fb:)
+    assert_equal([true, false], fb.query('(eq _id 1)').first['flag'])
+  end
+
+  def test_keeps_only_a_number_when_overwriting_mixed_values
+    fb = Factbase.new
+    fact = fb.insert
+    fact._id = 1
+    fact.flag = 1
+    fact.flag = false
+    Fbe.overwrite(fact, 'flag', 1, fb:)
+    assert_equal([1], fb.query('(eq _id 1)').first['flag'])
+  end
+
   def test_simple_overwrite
     fb = Factbase.new
     f = fb.insert
