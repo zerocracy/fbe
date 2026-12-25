@@ -318,7 +318,7 @@ class Fbe::Iterate
           if @sorting
             values[repo] ||= @fb.query(@query).each(
               @fb, before: before[repo], repository: repo
-            ).filter_map { _1[@sorting]&.first }.tap(&:uniq!).sort!.each
+            ).map { _1[@sorting]&.first }.tap(&:compact!).tap(&:uniq!).sort_by! { |v| order(v) }.each
             begin
               values[repo].next
             rescue StopIteration
@@ -373,6 +373,16 @@ class Fbe::Iterate
         f._id = SecureRandom.random_number(9_999_999_999_999) if f['_id'].nil?
         Fbe.overwrite(f, @label, latest[repo], fb: @fb)
       end
+    end
+  end
+
+  private
+
+  def order(value)
+    case value
+    when false then [1, 0]
+    when true then [1, 1]
+    else [0, value]
     end
   end
 end
