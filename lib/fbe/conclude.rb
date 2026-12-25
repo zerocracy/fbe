@@ -287,7 +287,7 @@ class Fbe::Conclude
       values = prev[key]
       next if values.nil?
       rewritten = prev.public_send(follow)
-      values = [rewritten] if values.first != rewritten || @query.match?(/\(as\s+#{Regexp.escape(key)}\s/)
+      values = [rewritten] if values.first != rewritten || projected?(prev, key)
       values.each do |v|
         fact.public_send(:"#{follow}=", v)
       end
@@ -296,5 +296,15 @@ class Fbe::Conclude
     return unless r.is_a?(String)
     fact.details = r
     fact.what = @judge
+  end
+
+  # Factbase stores evaluated projections in the per-row accumulator.
+  # A short-circuited branch does not add a key there.
+  def projected?(row, key)
+    while row.instance_variable_defined?(:@fact) || row.instance_variable_defined?(:@origin)
+      return row.instance_variable_get(:@props).key?(key) if row.is_a?(Factbase::Accum)
+      row = row.instance_variable_get(row.instance_variable_defined?(:@fact) ? :@fact : :@origin)
+    end
+    false
   end
 end
