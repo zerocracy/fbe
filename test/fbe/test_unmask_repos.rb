@@ -13,6 +13,25 @@ require_relative '../test__helper'
 # Copyright:: Copyright (c) 2024-2026 Zerocracy
 # License:: MIT
 class TestUnmaskRepos < Fbe::Test
+  def test_rechecks_exclusions_and_duplicates_after_a_repository_redirect
+    WebMock.disable_net_connect!
+    stub_request(:get, 'https://api.github.com/rate_limit').to_return(
+      body: '{}', headers: { 'X-RateLimit-Remaining' => '222' }
+    )
+    %w[current removed].each do |name|
+      url = "https://api.github.com/repos/org/#{name}"
+      stub_request(:get, "https://api.github.com/repos/org/old-#{name}").to_return(
+        status: 301, headers: { 'Location' => url }
+      )
+      stub_request(:get, url).to_return(
+        body: JSON.dump(full_name: "org/#{name}", archived: false),
+        headers: { 'Content-Type' => 'application/json' }
+      )
+    end
+    options = Judges::Options.new({ 'repositories' => 'org/current,org/old-current,org/old-removed,-org/removed*' })
+    assert_equal(['org/current'], Fbe.unmask_repos(options:, global: {}, loog: Loog::NULL))
+  end
+
   def test_simple_use
     opts = Judges::Options.new(
       {
