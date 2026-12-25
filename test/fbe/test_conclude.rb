@@ -25,6 +25,26 @@ class TestConclude < Fbe::Test
     assert_equal([7, 8], followed_who('(exists foo)'), 'Without a rewrite every value must be copied')
   end
 
+  def test_follows_a_projection_only_for_rows_where_it_ran
+    opts = Judges::Options.new
+    fb = Fbe.fb(fb: Factbase.new, options: opts, loog: Loog::NULL, global: {})
+    [1, 2].each do |id|
+      f = fb.insert
+      f.batch = id
+      f.participant = 7
+      f.participant = 8
+      f.assignee = 7
+    end
+    Fbe.conclude(fb:, judge: 'judge-x', loog: Loog::NULL, options: opts, global: {}) do
+      quota_unaware
+      on('(or (eq batch 1) (as participant assignee))')
+      follow('participant')
+      draw { |n, prev| n.processed = prev.batch }
+    end
+    assert_equal([7, 8], fb.query('(eq processed 1)').each.first['participant'])
+    assert_equal([7], fb.query('(eq processed 2)').each.first['participant'])
+  end
+
   def test_with_defaults
     $fb = Factbase.new
     $epoch = Time.now
