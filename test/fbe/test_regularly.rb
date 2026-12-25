@@ -5,6 +5,7 @@
 
 require 'factbase'
 require 'loog'
+require 'timeout'
 require_relative '../../lib/fbe/regularly'
 require_relative '../test__helper'
 
@@ -23,6 +24,48 @@ class TestRegularly < Fbe::Test
       end
     end
     assert_equal(1, fb.size)
+  end
+
+  def test_concurrent_calls_run_only_once
+    fb = Factbase::SyncFactbase.new(Factbase.new)
+    entered = Queue.new
+    gate = Queue.new
+    runs = Queue.new
+    txn = fb.method(:txn)
+    synchronized =
+      lambda do |&block|
+        entered << true
+        gate.pop
+        txn.call(&block)
+      end
+    fb.stub(:txn, synchronized) do
+      threads =
+        Array.new(2) do
+          Thread.new do
+            Fbe.regularly('pmp', 'interval', fb:, loog: Loog::NULL, judge: 'test') { runs << true }
+          end
+        end
+      begin
+        Timeout.timeout(5) do
+          2.times { entered.pop }
+          2.times { gate << true }
+          threads.each(&:value)
+        end
+      ensure
+        threads.each(&:kill)
+        threads.each(&:join)
+      end
+    end
+    assert_equal(1, runs.size, 'Concurrent calls must execute the judge only once')
+    assert_equal(1, fb.query("(eq what 'regularly')").each.count)
+  end
+
+  def test_waits_for_a_fractional_interval
+    assert_equal(0, regular_runs(0.5, 3600), 'One hour must be too early for an interval of half a day')
+  end
+
+  def test_runs_after_a_fractional_interval
+    assert_equal(1, regular_runs(0.5, 13 * 3600), 'Thirteen hours must be enough for an interval of half a day')
   end
 
   def test_rolls_back
@@ -67,7 +110,27 @@ class TestRegularly < Fbe::Test
     assert_equal(2, fb.size)
     fact = fb.query("(and (eq what 'regularly') (eq judge '#{judge}'))").each.first
     refute_nil(fact)
-    refute_nil(fact.since)
+    assert_in_delta(28 * 24 * 60 * 60, fact.when - fact.since, 2)
+  end
+
+  def test_waits_for_the_interval_before_running_again
+    [[3, 2, 4], [nil, 6, 8]].each do |every, early, late|
+      fb = Factbase.new
+      fb.txn do |fbt|
+        f = fbt.insert
+        f.what = 'pmp'
+        f.area = 'quality'
+        f.interval = every unless every.nil?
+      end
+      start = Time.now
+      runs = 0
+      { 0 => 1, early => 1, late => 2 }.each do |days, expected|
+        Time.stub(:now, start + (days * 24 * 60 * 60)) do
+          Fbe.regularly('quality', 'interval', fb:, loog: Loog::NULL, judge: 'test') { |_| runs += 1 }
+        end
+        assert_equal(expected, runs, "after #{days} days with the interval #{every.inspect}")
+      end
+    end
   end
 
   def test_does_not_mistake_a_conclusion_fact_for_its_own_marker
@@ -115,5 +178,22 @@ class TestRegularly < Fbe::Test
       f.foo = 42
     end
     assert_equal(2, fb.size)
+  end
+
+  private
+
+  def regular_runs(every, age)
+    fb = Factbase.new
+    pm = fb.insert
+    pm.what = 'pmp'
+    pm.area = 'a'
+    pm.every = every
+    m = fb.insert
+    m.what = 'regularly'
+    m.judge = 'jj'
+    m.when = Time.now - age
+    runs = 0
+    Fbe.regularly('a', 'every', fb:, judge: 'jj', loog: Loog::NULL) { runs += 1 }
+    runs
   end
 end

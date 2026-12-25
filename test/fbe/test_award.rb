@@ -60,6 +60,16 @@ class TestAward < Fbe::Test
     ].each { |t| assert_includes(md, t, md) }
   end
 
+  def test_bylaw_markdown_skips_whitespace_only_intro
+    bylaw = Fbe::Award::Bylaw.new
+    bylaw.intro('   ')
+    bylaw.line('award **1** point')
+    md = bylaw.markdown
+    refute_match(/\A \./, md, md)
+    refute_includes(md, ' . ', md)
+    assert_includes(md, "Here is how it's calculated:", md)
+  end
+
   def test_let_publishes_the_value_of_an_expression
     md = Fbe::Award.new(
       '(award (explain "t") (let x (plus 2 3)) (aka (give 1 "for x=${x}") "award ${x} points"))'
@@ -81,12 +91,20 @@ class TestAward < Fbe::Test
     end
   end
 
+  def test_uses_singular_point_for_totals_with_magnitude_one
+    [[1], [-1], [2, -1], [2, -3]].each do |values|
+      bill = Fbe::Award::Bill.new
+      values.each { |value| bill.line(value, 'for work') }
+      assert_match(/earned [+-]1 point(?:\.| for this:)/, bill.greeting, values.inspect)
+    end
+  end
+
   def test_some_greetings
     {
       '(award (give (times 7 0.25 "fun")))' => 'You\'ve earned +2 points. ',
-      '(award (give (times 5 0.25 "fun")))' => 'You\'ve earned +1 points. ',
+      '(award (give (times 5 0.25 "fun")))' => 'You\'ve earned +1 point. ',
       '(award (give 25 "for being a good boy"))' => 'You\'ve earned +25 points. ',
-      '(award (let x 0.1) (set b (times x 14)) (give b "fun"))' => 'You\'ve earned +1 points. '
+      '(award (let x 0.1) (set b (times x 14)) (give b "fun"))' => 'You\'ve earned +1 point. '
     }.each do |q, v|
       a = Fbe::Award.new(q)
       assert_equal(v, a.bill.greeting, q)
@@ -121,6 +139,23 @@ class TestAward < Fbe::Test
     }.each do |q, t|
       md = Fbe::Award.new(q).bylaw.markdown
       assert_includes(md, t, md)
+    end
+  end
+
+  def test_renders_each_operator_in_the_bylaw
+    {
+      '(lt a 5)' => '_a_ < **5**',
+      '(gt a 5)' => '_a_ > **5**',
+      '(eq a 5)' => '_a_ = **5**',
+      '(times a 2)' => '_a_ × **2**',
+      '(minus a 3)' => '_a_ - **3**',
+      '(max a 3)' => 'maximum of _a_ and **3**',
+      '(or (eq a 1) (eq a 2))' => '_a_ = **1** or _a_ = **2**',
+      '(if (lt a 5) 1 2)' => 'if _a_ < **5** then **1** else **2**',
+      '(total)' => 'set _z_ to total,'
+    }.each do |e, t|
+      md = Fbe::Award.new("(award (set z #{e}) (give z \"x\"))").bylaw.markdown
+      assert_includes(md, t, e)
     end
   end
 
@@ -189,6 +224,32 @@ class TestAward < Fbe::Test
     assert_equal(1, bill.points)
   end
 
+  def test_reads_total_before_rounding
+    b = Fbe::Award.new('(award (give 0.4 "as a basis") (set t (total)) (give t "for the same again"))').bill
+    assert_equal(1, b.points, "total was rounded before the second line read it: #{b.greeting}")
+  end
+
+  def test_tops_up_to_the_minimum_exactly
+    b =
+      Fbe::Award.new(
+        '(award (give 8 "as a basis") (give -12.5 "for delay") ' \
+        '(set least (if (lt (total) 4) (minus 4 (total)) 0)) (give least "at least"))'
+      ).bill
+    assert_equal(4, b.points, "floor did not land on the minimum: #{b.greeting}")
+  end
+
+  def test_prints_floor_lines_that_add_up_to_the_total
+    g =
+      Fbe::Award.new(
+        '(award (give 8 "as a basis") (give -12.5 "for delay") ' \
+        '(set least (if (lt (total) 4) (minus 4 (total)) 0)) (give least "at least"))'
+      ).bill.greeting
+    assert_equal(
+      "You've earned +4 points for this: +8 as a basis; -13 for delay; +9 at least. ", g,
+      'printed lines do not add up'
+    )
+  end
+
   def test_shorten_when_one_number
     g = Fbe::Award.new('(award (give 23 "for love"))').bill.greeting
     assert_equal('You\'ve earned +23 points. ', g, g)
@@ -254,5 +315,13 @@ class TestAward < Fbe::Test
 
   def test_div_does_not_truncate_integers
     assert_equal(3, Fbe::Award.new('(award (give (times (div 3 2) 2) "x"))').bill.points)
+  end
+
+  def test_prints_a_whole_number_without_a_decimal_part
+    bylaw = Fbe::Award::Bylaw.new
+    bylaw.let(:fee, 1.0)
+    bylaw.let(:rate, 0.5)
+    bylaw.line('deduct ${fee} points at ${rate} each')
+    assert_includes(bylaw.markdown, 'deduct **1** points at **0.5** each')
   end
 end

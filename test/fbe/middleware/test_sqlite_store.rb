@@ -13,6 +13,21 @@ require_relative '../../test__helper'
 # Copyright:: Copyright (c) 2024-2026 Zerocracy
 # License:: MIT
 class SqliteStoreTest < Fbe::Test
+  def test_keeps_a_locked_cache_file
+    Dir.mktmpdir do |dir|
+      path = File.join(dir, 'locked.db')
+      first = Fbe::Middleware::SqliteStore.new(path, '1.0')
+      first.write('k', [[JSON.dump({ 'method' => 'get' }), JSON.dump({ 'status' => 200 })]])
+      holder = SQLite3::Database.new(path)
+      holder.execute('BEGIN EXCLUSIVE')
+      second = Fbe::Middleware::SqliteStore.new(path, '1.0')
+      assert_nil(second.read('k'), 'A locked cache must answer with nothing')
+      holder.execute('COMMIT')
+      holder.close
+      refute_nil(Fbe::Middleware::SqliteStore.new(path, '1.0').read('k'), 'The entry must survive the lock')
+    end
+  end
+
   def test_simple_caching_algorithm # rubocop:disable Minitest/MultipleAssertions
     with_tmpfile('x.db') do |f|
       store = Fbe::Middleware::SqliteStore.new(f, '0.0.0')
@@ -28,6 +43,34 @@ class SqliteStoreTest < Fbe::Test
       assert_nil(store.delete(k))
       assert_nil(store.read(k))
       assert_path_exists(f)
+    end
+  end
+
+  def test_serializes_transactions_from_concurrent_threads
+    with_tmpfile do |f|
+      store = Fbe::Middleware::SqliteStore.new(f, '0.0.0', loog: fake_loog)
+      state = { active: 0, overlap: false }
+      guard = Mutex.new
+      database = Object.new
+      database.define_singleton_method(:transaction) do |&block|
+        guard.synchronize do
+          state[:overlap] = true if state[:active].positive?
+          state[:active] += 1
+        end
+        sleep(0.02)
+        block.call
+      ensure
+        guard.synchronize { state[:active] -= 1 }
+      end
+      store.instance_variable_set(:@db, database)
+      threads =
+        Array.new(2) do
+          Thread.new do
+            store.__send__(:perform) { sleep(0.02) }
+          end
+        end
+      threads.each(&:value)
+      refute(state[:overlap])
     end
   end
 
@@ -64,6 +107,15 @@ class SqliteStoreTest < Fbe::Test
     end
     assert_raises(ArgumentError) do
       Fbe::Middleware::SqliteStore.new('/fakepath/fakefolder/test.db', '0.0.0', loog: fake_loog).read('my_key')
+    end
+  end
+
+  def test_opens_a_cache_smaller_than_an_empty_database
+    with_tmpfile('tiny.db') do |f|
+      Fbe::Middleware::SqliteStore.new(f, '0.0.1', loog: fake_loog, maxsize: 1).write('k', 'v')
+      loog = Loog::Buffer.new
+      Fbe::Middleware::SqliteStore.new(f, '0.0.1', loog:, maxsize: 1).read('k')
+      assert_includes(loog.to_s, 'nothing left to delete', loog.to_s)
     end
   end
 
@@ -353,6 +405,24 @@ class SqliteStoreTest < Fbe::Test
           assert_equal('value3', s.read('test3'))
           assert_equal('value4', s.read('test4'))
         end
+      end
+    end
+  end
+
+  def test_keeps_a_key_written_again_before_its_ttl_expired
+    with_tmpfile('c.db') do |f|
+      now = Time.now
+      Time.stub(:now, now) do
+        Fbe::Middleware::SqliteStore.new(f, '0.0.1', loog: fake_loog, ttl: 24).write('test1', 'value1')
+      end
+      Time.stub(:now, now + (20 * 60 * 60)) do
+        Fbe::Middleware::SqliteStore.new(f, '0.0.1', loog: fake_loog, ttl: 24).write('test1', 'value2')
+      end
+      Time.stub(:now, now + (30 * 60 * 60)) do
+        assert_equal(
+          'value2', Fbe::Middleware::SqliteStore.new(f, '0.0.1', loog: fake_loog, ttl: 24).read('test1'),
+          'a key written again is dropped by the age of its first write'
+        )
       end
     end
   end
