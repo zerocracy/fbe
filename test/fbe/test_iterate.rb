@@ -374,6 +374,26 @@ class TestIterate < Fbe::Test
     assert_equal(10, fb.query("(eq what 'iterate')").each.to_a.first.wrap_test)
   end
 
+  def test_sort_by_visits_false_and_true_once
+    opts = Judges::Options.new(['repositories=foo/bar', 'testing=true'])
+    fb = Fbe.fb(fb: Factbase.new, global: {}, options: opts, loog: Loog::NULL)
+    [1, 0, 0].each { |value| fb.insert.rank = value }
+    fb.insert.other = 1
+    seen = []
+    Fbe.iterate(fb:, options: opts, loog: Loog::NULL, global: {}) do
+      as('visited_flags')
+      by('(and (exists rank) (as ready (eq rank 1)))')
+      sort_by('ready')
+      repeats(4)
+      over do |_repo, value|
+        seen << value
+        seen.size
+      end
+    end
+    assert_equal([false, true], seen)
+    assert_equal(2, fb.query('(eq what "iterate")').each.first.visited_flags)
+  end
+
   def test_multiple_repositories_with_different_progress
     opts = Judges::Options.new(['repositories=foo/bar,foo/baz', 'testing=true'])
     fb = Fbe.fb(fb: Factbase.new, global: {}, options: opts, loog: Loog::NULL)
