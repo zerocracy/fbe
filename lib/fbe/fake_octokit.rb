@@ -573,7 +573,7 @@ class Fbe::FakeOctokit # rubocop:disable Metrics/ClassLength
           merged_at: nil
         },
         state: 'open',
-        created_at: Time.parse('2024-09-20 19:00:00 UTC')
+        created_at: opened(number) || Time.parse('2024-09-20 19:00:00 UTC')
       }
     end.merge(comments: issue_comments(repo, number).size)
   end
@@ -647,7 +647,7 @@ class Fbe::FakeOctokit # rubocop:disable Metrics/ClassLength
         review_comments: 2,
         closed_at: Time.parse('2024-12-20'),
         merged_at: Time.parse('2024-12-20'),
-        created_at: Time.parse('2024-09-20')
+        created_at: opened(number) || Time.parse('2024-09-20')
       }.merge(fixture).merge(base: (fixture[:base] || {}).merge(repo: repository(repo)))
     end
   end
@@ -805,7 +805,7 @@ class Fbe::FakeOctokit # rubocop:disable Metrics/ClassLength
               id: 42,
               number: 10,
               title: 'Awesome PR 10',
-              created_at: Time.parse('2024-08-21 19:00:00 UTC'),
+              created_at: opened(10),
               pull_request: { merged_at: Time.parse('2024-08-23 19:00:00 UTC') }
             }
           ]
@@ -819,13 +819,13 @@ class Fbe::FakeOctokit # rubocop:disable Metrics/ClassLength
               id: 42,
               number: 10,
               title: 'Awesome PR 10',
-              created_at: Time.parse('2024-08-21 19:00:00 UTC')
+              created_at: opened(10)
             },
             {
               id: 43,
               number: 11,
               title: 'Awesome PR 11',
-              created_at: Time.parse('2024-08-21 20:00:00 UTC')
+              created_at: opened(11)
             }
           ]
         }
@@ -842,7 +842,7 @@ class Fbe::FakeOctokit # rubocop:disable Metrics/ClassLength
                 }
               ],
               user: { login: 'yegor256', id: 526_301, type: 'User' },
-              created_at: Time.parse('2024-08-20 19:00:00 UTC')
+              created_at: opened(42)
             }
           ]
         }
@@ -1816,6 +1816,16 @@ class Fbe::FakeOctokit # rubocop:disable Metrics/ClassLength
         contributions: 1
       }
     ]
+  end
+
+  private
+
+  def opened(number)
+    case number
+    when 42 then Time.utc(2024, 8, 20, 19)
+    when 10 then Time.utc(2024, 8, 21, 19)
+    when 11 then Time.utc(2024, 8, 21, 20)
+    end
   end
 end
 

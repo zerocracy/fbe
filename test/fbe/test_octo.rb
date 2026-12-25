@@ -1704,6 +1704,20 @@ class TestOcto < Fbe::Test
     assert_equal(10, result[:items][0][:number])
   end
 
+  def test_search_and_direct_lookup_agree_on_creation_time
+    client = Fbe.octo(loog: Loog::NULL, global: {}, options: Judges::Options.new({ 'testing' => true }))
+    repo = 'foo/foo'
+    %w[issue pr].each do |type|
+      found = client.search_issues("repo:#{repo} type:#{type}")[:items]
+      refute_empty(found)
+      found.each do |item|
+        number = item[:number]
+        assert_equal(item[:created_at], client.issue(repo, number)[:created_at])
+        assert_equal(item[:created_at], client.pull_request(repo, number)[:created_at]) if type == 'pr'
+      end
+    end
+  end
+
   def test_fake_commits_since
     o = Fbe.octo(loog: Loog::NULL, global: {}, options: Judges::Options.new({ 'testing' => true }))
     commits = o.commits_since('yegor256/test', Time.now - 86_400)
