@@ -167,7 +167,11 @@ class Fbe::Middleware::SqliteStore
       t.execute('DELETE FROM cache;')
       t.execute("UPDATE meta SET value = ? WHERE key = 'version';", [@version])
     end
-    @mutex.synchronize { @db&.execute('VACUUM;') }
+    @mutex.synchronize do
+      @db&.execute('VACUUM;') unless @disabled
+    rescue SQLite3::BusyException => e
+      disable(e)
+    end
   end
 
   # Get all entries from the cache, in the form they are stored in, which
@@ -188,12 +192,22 @@ class Fbe::Middleware::SqliteStore
 
   private
 
+  def disable(error)
+    @loog.warn("SQLite cache at #{@path} is locked (#{error.message}), not using it in this run")
+    @disabled = true
+    @db&.close
+    @db = nil
+  end
+
   def perform(&)
     return [] if @disabled
     @mutex.synchronize do
       @db ||= open!
       return [] if @disabled
       @db.transaction(&)
+    rescue SQLite3::BusyException => e
+      disable(e)
+      []
     end
   end
 
@@ -204,8 +218,7 @@ class Fbe::Middleware::SqliteStore
   def open!
     init!
   rescue SQLite3::BusyException => e
-    @loog.warn("SQLite cache at #{@path} is locked (#{e.message}), not using it in this run")
-    @disabled = true
+    disable(e)
     nil
   rescue SQLite3::Exception => e
     @loog.warn("SQLite cache at #{@path} is unusable (#{e.message}), discarding it and starting fresh")

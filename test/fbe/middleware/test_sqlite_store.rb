@@ -28,6 +28,50 @@ class SqliteStoreTest < Fbe::Test
     end
   end
 
+  def test_releases_a_write_that_cannot_commit_while_another_reader_is_active
+    with_tmpfile do |path|
+      store = Fbe::Middleware::SqliteStore.new(path, '1.0', loog: fake_loog)
+      store.write('k', 'before')
+      SQLite3::Database.new(path) do |reader|
+        reader.transaction do
+          reader.execute('SELECT * FROM cache')
+          store.write('k', 'during')
+        end
+        reader.transaction(:exclusive) { assert_equal(1, reader.get_first_value('SELECT COUNT(*) FROM cache')) }
+      end
+      assert_equal('before', Fbe::Middleware::SqliteStore.new(path, '1.0').read('k'))
+    end
+  end
+
+  def test_skips_a_cache_locked_after_the_first_write
+    with_tmpfile do |path|
+      store = Fbe::Middleware::SqliteStore.new(path, '1.0', loog: fake_loog)
+      store.write('k', 'before')
+      SQLite3::Database.new(path) do |holder|
+        holder.transaction(:exclusive) do
+          assert_nil(store.read('k'))
+          store.write('k', 'during')
+          store.clear
+        end
+      end
+      store.close
+      assert_equal('before', Fbe::Middleware::SqliteStore.new(path, '1.0').read('k'))
+    end
+  end
+
+  def test_skips_a_write_blocked_after_the_cache_has_opened
+    with_tmpfile do |path|
+      store = Fbe::Middleware::SqliteStore.new(path, '1.0', loog: fake_loog)
+      store.write('k', 'before')
+      SQLite3::Database.new(path) do |holder|
+        holder.transaction(:immediate) { store.write('k', 'during') }
+      end
+      assert_nil(store.read('k'))
+      store.close
+      assert_equal('before', Fbe::Middleware::SqliteStore.new(path, '1.0').read('k'))
+    end
+  end
+
   def test_simple_caching_algorithm # rubocop:disable Minitest/MultipleAssertions
     with_tmpfile('x.db') do |f|
       store = Fbe::Middleware::SqliteStore.new(f, '0.0.0')
