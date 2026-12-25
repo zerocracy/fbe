@@ -102,15 +102,19 @@ def Fbe.unmask_repos( # rubocop:disable Metrics/AbcSize, Metrics/CyclomaticCompl
     Octokit::Unauthorized, Faraday::ConnectionFailed, Faraday::TimeoutError, Fbe::OffQuota => e
     loog.warn("Cannot expand the mask #{mask.inspect}, skipping it: #{e.message}")
   end
-  masks.select { |m| m.start_with?('-') }.each do |mask|
-    pattern = mask[1..].strip
-    next if pattern.empty?
-    re = Fbe.mask_to_regex(pattern)
-    repos.reject! { |r| re.match?(r) }
-  end
+  exclusions =
+    masks.select { |m| m.start_with?('-') }.filter_map do |mask|
+      pattern = mask[1..].strip
+      next if pattern.empty?
+      Fbe.mask_to_regex(pattern)
+    end
+  repos.reject! { |r| exclusions.any? { |pattern| pattern.match?(r) } }
   repos.uniq!(&:downcase)
+  seen = Set.new
   repos.reject! do |repo|
-    octo.repository(repo)[:archived]
+    info = octo.repository(repo)
+    full = info[:full_name] || repo
+    info[:archived] || exclusions.any? { |pattern| pattern.match?(full) } || !seen.add?(full.downcase)
   rescue Octokit::NotFound => e
     loog.warn("Repository #{repo.inspect} is absent, dropping it: #{e.message}")
     true
