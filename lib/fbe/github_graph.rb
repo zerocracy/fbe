@@ -67,8 +67,7 @@ class Fbe::Graph # rubocop:disable Metrics/ClassLength
   #   puts result.viewer.login #=> "octocat"
   def query(qry)
     result = client.query(client.parse(qry))
-    messages = result.errors.messages.values.flatten
-    messages += result.data.errors.messages.values.flatten if result.data
+    messages = result.errors.all.messages.values.flatten
     raise(Fbe::Error, "GitHub GraphQL query failed: #{messages.join('; ')}") unless messages.empty?
     result.data
   end
