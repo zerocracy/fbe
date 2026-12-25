@@ -433,6 +433,24 @@ class RateLimitTest < Fbe::Test
     refute_nil(done, 'remaining count was not answered while the rate_limit request was in flight')
   end
 
+  def test_keeps_the_successful_response_when_a_quota_header_is_unusable
+    stub_request(:get, 'https://api.github.com/rate_limit')
+      .to_return(
+        status: 200, body: '{"rate":{"remaining":25,"used":5}}', headers: { 'Content-Type' => 'application/json' }
+      )
+    stub_request(:get, 'https://api.github.com/user')
+      .to_return(
+        status: 200, body: '{"login":"x"}',
+        headers: { 'Content-Type' => 'application/json', 'X-RateLimit-Used' => 'n/a', 'X-RateLimit-Remaining' => '08' }
+      ).then.to_return(status: 200, headers: { 'X-RateLimit-Remaining' => '-1', 'X-RateLimit-Used' => '23' })
+    conn = create_connection
+    conn.get('/rate_limit')
+    assert_equal('x', conn.get('/user').body['login'])
+    assert_equal(8, conn.get('/rate_limit').body['rate']['remaining'])
+    conn.get('/user')
+    assert_equal({ 'remaining' => 7, 'used' => 23 }, conn.get('/rate_limit').body['rate'])
+  end
+
   def test_syncs_core_remaining_from_response_header
     payload = { 'rate' => { 'limit' => 5000, 'remaining' => 4999, 'reset' => 1_672_531_200 } }
     stub_request(:get, 'https://api.github.com/rate_limit')
