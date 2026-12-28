@@ -78,6 +78,7 @@ def Fbe.unmask_repos( # rubocop:disable Metrics/AbcSize, Metrics/CyclomaticCompl
     global:, options:, loog:, epoch:, kickoff:, quota_aware:, lifetime_aware:, timeout_aware:
   )
   repos = []
+  listed = {}
   octo = Fbe.octo(loog:, global:, options:)
   masks = (options.repositories || '').split(',')
   masks.map!(&:strip)
@@ -96,7 +97,9 @@ def Fbe.unmask_repos( # rubocop:disable Metrics/AbcSize, Metrics/CyclomaticCompl
         octo.repositories(org)
       end
     list.each do |r|
-      repos << r[:full_name] if re.match?(r[:full_name])
+      next unless re.match?(r[:full_name])
+      repos << r[:full_name]
+      listed[r[:full_name].downcase] = r
     end
   rescue Octokit::Deprecated, Octokit::Forbidden, Octokit::NotFound, Octokit::ServerError,
     Octokit::Unauthorized, Faraday::ConnectionFailed, Faraday::TimeoutError, Fbe::OffQuota => e
@@ -112,7 +115,7 @@ def Fbe.unmask_repos( # rubocop:disable Metrics/AbcSize, Metrics/CyclomaticCompl
   repos.uniq!(&:downcase)
   seen = Set.new
   repos.reject! do |repo|
-    info = octo.repository(repo)
+    info = listed.fetch(repo.downcase) { octo.repository(repo) }
     full = info[:full_name] || repo
     info[:archived] || exclusions.any? { |pattern| pattern.match?(full) } || !seen.add?(full.downcase)
   rescue Octokit::NotFound => e
