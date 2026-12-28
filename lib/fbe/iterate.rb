@@ -191,7 +191,9 @@ class Fbe::Iterate
   #
   # When set, all matching results will be fetched, and distinct values of the
   # specified field will be iterated in ascending order. This executes the query once per repository
-  # instead of calling one() repeatedly.
+  # instead of calling one() repeatedly. Numbers (integers and floats together)
+  # come first, followed by strings and then times, ascending within each group.
+  # Only the first value of each field is used; missing fields are ignored.
   #
   # @param [String] prop The fact attribute to sort by
   # @return [nil] Nothing is returned
@@ -382,7 +384,7 @@ class Fbe::Iterate
     case value
     when false then [1, 0]
     when true then [1, 1]
-    else [0, value]
+    else [0, value.is_a?(Numeric) ? 'Numeric' : value.class.name, value]
     end
   end
 end
