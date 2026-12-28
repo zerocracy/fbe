@@ -77,6 +77,51 @@ class TestFb < Fbe::Test
     end
   end
 
+  def test_rejects_multiline_what
+    ["good\nBAD WHAT", "BAD WHAT\ngood", "good\ngood", "good\n"].each do |value|
+      fb = Fbe.fb(fb: Factbase.new, global: {}, options: Judges::Options.new, loog: Loog::NULL)
+      assert_raises(StandardError, value.inspect) { fb.insert.what = value }
+    end
+  end
+
+  def test_accepts_valid_what
+    %w[good issue-was-opened].each do |value|
+      fb = Fbe.fb(fb: Factbase.new, global: {}, options: Judges::Options.new, loog: Loog::NULL)
+      fact = fb.insert
+      fact.what = value
+      assert_equal(value, fact.what)
+    end
+  end
+
+  def test_accepts_valid_multiline_details
+    [
+      "The first sentence is long enough here.\nOk.",
+      "The first sentence is long enough here\nand it goes on in the second line.",
+      "#{'a' * 11}\n#{'b' * 12}.",
+      "#{'a' * 24}."
+    ].each do |value|
+      fb = Fbe.fb(fb: Factbase.new, global: {}, options: Judges::Options.new, loog: Loog::NULL)
+      fact = fb.insert
+      fact.details = value
+      assert_equal(value, fact.details)
+    end
+  end
+
+  def test_rejects_invalid_details
+    [
+      '',
+      "#{'a' * 23}.",
+      "#{'a' * 11}\n#{'b' * 11}.",
+      'The description is long enough but has no period',
+      'The description has  two spaces and a period.',
+      "The first sentence is long enough here.\nNo final period",
+      "The first sentence is long enough here.\n"
+    ].each do |value|
+      fb = Fbe.fb(fb: Factbase.new, global: {}, options: Judges::Options.new, loog: Loog::NULL)
+      assert_raises(StandardError, value.inspect) { fb.insert.details = value }
+    end
+  end
+
   def test_defends_against_duplicates
     $fb = Factbase.new
     $global = {}
