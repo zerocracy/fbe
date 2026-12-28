@@ -14,11 +14,11 @@ require_relative 'over'
 #
 # @example Basic wildcard matching
 #   Fbe.mask_to_regex('zerocracy/*')
-#   # => /zerocracy\/.*/i
+#   # => /\Azerocracy\/.*\z/i
 #
 # @example Specific repository (no wildcard)
 #   Fbe.mask_to_regex('zerocracy/fbe')
-#   # => /zerocracy\/fbe/i
+#   # => /\Azerocracy\/fbe\z/i
 #
 # @param [String] mask Repository mask in format 'org/repo' where repo can contain '*'
 # @return [Regexp] Case-insensitive regular expression for matching repositories
@@ -78,6 +78,7 @@ def Fbe.unmask_repos( # rubocop:disable Metrics/AbcSize, Metrics/CyclomaticCompl
     global:, options:, loog:, epoch:, kickoff:, quota_aware:, lifetime_aware:, timeout_aware:
   )
   repos = []
+  archived = {}
   octo = Fbe.octo(loog:, global:, options:)
   masks = (options.repositories || '').split(',')
   masks.map!(&:strip)
@@ -96,7 +97,9 @@ def Fbe.unmask_repos( # rubocop:disable Metrics/AbcSize, Metrics/CyclomaticCompl
         octo.repositories(org)
       end
     list.each do |r|
-      repos << r[:full_name] if re.match?(r[:full_name])
+      next unless re.match?(r[:full_name])
+      repos << r[:full_name]
+      archived[r[:full_name].downcase] = r[:archived]
     end
   rescue Octokit::Deprecated, Octokit::Forbidden, Octokit::NotFound, Octokit::ServerError,
     Octokit::Unauthorized, Faraday::ConnectionFailed, Faraday::TimeoutError, Fbe::OffQuota => e
@@ -110,7 +113,7 @@ def Fbe.unmask_repos( # rubocop:disable Metrics/AbcSize, Metrics/CyclomaticCompl
   end
   repos.uniq!(&:downcase)
   repos.reject! do |repo|
-    octo.repository(repo)[:archived]
+    archived.fetch(repo.downcase) { octo.repository(repo)[:archived] }
   rescue Octokit::NotFound => e
     loog.warn("Repository #{repo.inspect} is absent, dropping it: #{e.message}")
     true

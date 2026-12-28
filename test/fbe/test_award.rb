@@ -12,6 +12,21 @@ require_relative '../test__helper'
 # Copyright:: Copyright (c) 2024 Yegor Bugayenko
 # License:: MIT
 class TestAward < Fbe::Test
+  def test_term_quotes_string_operands
+    query = '(give (times loc 5) "for LoC")'
+    term = Factbase::Syntax.new(query).to_term
+    term.redress!(Fbe::Award::BTerm)
+    assert_equal(query, term.to_s)
+  end
+
+  def test_failure_quotes_string_operands
+    error =
+      assert_raises(Fbe::Error) do
+        Fbe::Award.new('(award (give (times loc 5) "for LoC"))').bill
+      end
+    assert_includes(error.message, 'Failure in (give (times loc 5) "for LoC"):')
+  end
+
   def test_simple
     a = Fbe::Award.new(
       '
@@ -139,6 +154,23 @@ class TestAward < Fbe::Test
     }.each do |q, t|
       md = Fbe::Award.new(q).bylaw.markdown
       assert_includes(md, t, md)
+    end
+  end
+
+  def test_renders_each_operator_in_the_bylaw
+    {
+      '(lt a 5)' => '_a_ < **5**',
+      '(gt a 5)' => '_a_ > **5**',
+      '(eq a 5)' => '_a_ = **5**',
+      '(times a 2)' => '_a_ × **2**',
+      '(minus a 3)' => '_a_ - **3**',
+      '(max a 3)' => 'maximum of _a_ and **3**',
+      '(or (eq a 1) (eq a 2))' => '_a_ = **1** or _a_ = **2**',
+      '(if (lt a 5) 1 2)' => 'if _a_ < **5** then **1** else **2**',
+      '(total)' => 'set _z_ to total,'
+    }.each do |e, t|
+      md = Fbe::Award.new("(award (set z #{e}) (give z \"x\"))").bylaw.markdown
+      assert_includes(md, t, e)
     end
   end
 
@@ -283,5 +315,13 @@ class TestAward < Fbe::Test
 
   def test_div_does_not_truncate_integers
     assert_equal(3, Fbe::Award.new('(award (give (times (div 3 2) 2) "x"))').bill.points)
+  end
+
+  def test_prints_a_whole_number_without_a_decimal_part
+    bylaw = Fbe::Award::Bylaw.new
+    bylaw.let(:fee, 1.0)
+    bylaw.let(:rate, 0.5)
+    bylaw.line('deduct ${fee} points at ${rate} each')
+    assert_includes(bylaw.markdown, 'deduct **1** points at **0.5** each')
   end
 end

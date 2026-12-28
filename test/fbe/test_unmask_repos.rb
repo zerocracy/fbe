@@ -25,6 +25,53 @@ class TestUnmaskRepos < Fbe::Test
     refute_includes(list, 'zerocracy/datum')
   end
 
+  def test_filters_listed_repos_without_fetching_details
+    WebMock.disable_net_connect!
+    stub_request(:get, 'https://api.github.com/rate_limit').to_return(
+      body: '{}', headers: { 'X-RateLimit-Remaining' => '222' }
+    )
+    listing = [
+      { full_name: 'foo/active', archived: false },
+      { full_name: 'foo/archived', archived: true },
+      { full_name: 'foo/excluded', archived: false }
+    ].to_json
+    [200, 404].each do |status|
+      stub_request(:get, 'https://api.github.com/orgs/foo/repos?per_page=100&type=all').to_return(
+        status:, body: listing, headers: { 'Content-Type' => 'application/json' }
+      )
+      stub_request(:get, 'https://api.github.com/users/foo/repos?per_page=100').to_return(
+        body: listing, headers: { 'Content-Type' => 'application/json' }
+      )
+      options = Judges::Options.new({ 'repositories' => 'Foo/Active,Foo/Archived,foo/*,-foo/excluded' })
+      assert_equal(['Foo/Active'], Fbe.unmask_repos(options:, global: {}, loog: Loog::NULL))
+      assert_not_requested(:get, %r{https://api.github.com/repos/})
+    end
+  end
+
+  def test_filters_exact_repos_by_fetching_details
+    WebMock.disable_net_connect!
+    stub_request(:get, 'https://api.github.com/rate_limit').to_return(
+      body: '{}', headers: { 'X-RateLimit-Remaining' => '222' }
+    )
+    active = stub_request(:get, 'https://api.github.com/repos/foo/active').to_return(
+      body: '{"archived":false}', headers: { 'Content-Type' => 'application/json' }
+    )
+    archived = stub_request(:get, 'https://api.github.com/repos/foo/archived').to_return(
+      body: '{"archived":true}', headers: { 'Content-Type' => 'application/json' }
+    )
+    options = Judges::Options.new({ 'repositories' => 'foo/active,foo/archived' })
+    assert_equal(['foo/active'], Fbe.unmask_repos(options:, global: {}, loog: Loog::NULL))
+    assert_requested(active, times: 1)
+    assert_requested(archived, times: 1)
+  end
+
+  def test_excludes_a_repository_named_by_a_minus_mask
+    opts = Judges::Options.new({ 'testing' => true, 'repositories' => 'yegor256/*,-yegor256/judges' })
+    list = Fbe.unmask_repos(options: opts, global: {}, loog: Loog::NULL)
+    assert_includes(list, 'yegor256/factbase')
+    refute_includes(list, 'yegor256/judges')
+  end
+
   def test_iterates_them
     opts = Judges::Options.new({ 'testing' => true, 'repositories' => 'yegor256/tacit,zerocracy/*' })
     list = []
@@ -32,6 +79,25 @@ class TestUnmaskRepos < Fbe::Test
       list << n
     end
     assert_predicate(list.size, :positive?)
+  end
+
+  def test_stops_yielding_when_time_runs_out
+    opts = Judges::Options.new({ 'testing' => true, 'repositories' => 'foo/a,foo/b,foo/c', 'timeout' => 1 })
+    list = []
+    Fbe.unmask_repos(options: opts, global: {}, loog: Loog::NULL, kickoff: Time.now) do |n|
+      list << n
+      sleep(1)
+    end
+    assert_equal(1, list.size, "all of #{list} were yielded, while the time was over after the first one")
+  end
+
+  def test_refuses_a_missing_mask
+    assert_equal(
+      'Repositories mask is not specified',
+      assert_raises(Fbe::Error) do
+        Fbe.unmask_repos(options: Judges::Options.new({ 'testing' => true }), global: {}, loog: Loog::NULL)
+      end.message
+    )
   end
 
   def test_fails_on_broken_names
