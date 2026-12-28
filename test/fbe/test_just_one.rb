@@ -4,6 +4,7 @@
 # SPDX-License-Identifier: MIT
 
 require 'factbase'
+require 'judges/options'
 require_relative '../../lib/fbe/just_one'
 require_relative '../test__helper'
 
@@ -28,6 +29,17 @@ class TestJustOne < Fbe::Test
     end
     assert_equal(1, fb.size)
     assert_equal('abc', fb.query('(eq issue 172)').each.first.commit)
+  end
+
+  def test_finds_existing_values_with_backslashes
+    ['tail\\', 'path\\to\\file', "slash\\'quote", 'slash\\"quote', "line\nbreak\\"].each do |value|
+      fb = Fbe.fb(fb: Factbase.new, global: {}, options: Judges::Options.new, loog: Loog::NULL)
+      inserted = Fbe.just_one(fb:) { |f| f.value = value }
+      assert_equal(value, inserted.value)
+      found = Fbe.just_one(fb:) { |f| f.value = value }
+      assert_equal(inserted._id, found._id)
+      assert_equal(1, fb.size)
+    end
   end
 
   def test_tells_apart_two_times_inside_one_second

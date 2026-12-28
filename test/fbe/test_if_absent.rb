@@ -4,6 +4,7 @@
 # SPDX-License-Identifier: MIT
 
 require 'factbase'
+require 'judges/options'
 require 'loog'
 require 'tmpdir'
 require_relative '../../lib/fbe/if_absent'
@@ -24,6 +25,18 @@ class TestIfAbsent < Fbe::Test
     end
     assert_equal(0, fb.size)
     refute_nil(Fbe.if_absent(fb:) { |fact| fact.issue = 172 })
+  end
+
+  def test_finds_existing_values_with_backslashes
+    ['tail\\', 'path\\to\\file', "slash\\'quote", 'slash\\"quote', "line\nbreak\\"].each do |value|
+      fb = Fbe.fb(fb: Factbase.new, global: {}, options: Judges::Options.new, loog: Loog::NULL)
+      inserted = Fbe.if_absent(fb:) { |f| f.value = value }
+      assert_equal(value, inserted.value)
+      assert_nil(Fbe.if_absent(fb:) { |f| f.value = value })
+      found = Fbe.if_absent(fb:, always: true) { |f| f.value = value }
+      assert_equal(inserted._id, found._id)
+      assert_equal(1, fb.size)
+    end
   end
 
   def test_tells_apart_two_times_inside_one_second
