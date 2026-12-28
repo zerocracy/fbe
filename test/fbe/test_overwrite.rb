@@ -97,6 +97,35 @@ class TestOverwrite < Fbe::Test
     assert_equal(42, fb.query('(always)').each.first['foo'].first)
   end
 
+  def test_adds_absent_property_without_id_in_place
+    fb = Factbase.new
+    fact = fb.insert
+    fact.foo = 'kept'
+    original = fb.each.first
+    assert_nil(fact['_id'])
+    Fbe.overwrite(fact, 'bar', [42, 43], fb:)
+    assert_same(original, fb.each.first)
+    assert_equal(1, fb.size)
+    assert_nil(fact['_id'])
+    assert_equal(['kept'], fact['foo'])
+    assert_equal([42, 43], fact['bar'])
+  end
+
+  def test_adds_absent_properties_without_id_in_place_with_hash
+    fb = Factbase.new
+    fact = fb.insert
+    fact.foo = 'kept'
+    original = fb.each.first
+    assert_nil(fact['_id'])
+    Fbe.overwrite(fact, { bar: [42, 43], 'baz' => 7 }, fb:)
+    assert_same(original, fb.each.first)
+    assert_equal(1, fb.size)
+    assert_nil(fact['_id'])
+    assert_equal(['kept'], fact['foo'])
+    assert_equal([42, 43], fact['bar'])
+    assert_equal([7], fact['baz'])
+  end
+
   def test_without_id
     fb = Factbase.new
     f = fb.insert
