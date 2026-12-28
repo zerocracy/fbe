@@ -1275,9 +1275,39 @@ class TestOcto < Fbe::Test
     loog = Loog::Buffer.new
     octo = Fbe.octo(loog:, global: {}, options: Judges::Options.new)
     octo.user(456)
-    octo.print_trace!
+    octo.print_trace!(all: true)
     output = loog.to_s
-    assert_includes(output, 'GitHub API trace')
+    assert_includes(output, '/user/456: 1')
+    octo.print_trace!(all: true)
+    printed = loog.to_s.delete_prefix(output)
+    assert_includes(printed, 'GitHub API trace is empty')
+    refute_includes(printed, '/user/456')
+  end
+
+  {
+    integer_maxsize: [{ 'sqlite_cache_maxsize' => 10_000_000 }, 10_000_000, 100_000],
+    integer_maxvsize: [{ 'sqlite_cache_maxvsize' => 50_000 }, 100_000_000, 50_000],
+    numeric_strings: [{ 'sqlite_cache_maxsize' => '10000000', 'sqlite_cache_maxvsize' => '50000' }, 10_000_000, 50_000],
+    filesize_strings: [{ 'sqlite_cache_maxsize' => '10M', 'sqlite_cache_maxvsize' => '50K' }, 10_000_000, 50_000],
+    defaults: [{}, 100_000_000, 100_000]
+  }.each do |name, (sizes, maxsize, maxvsize)|
+    define_method("test_sqlite_cache_sizes_with_#{name}") do
+      Dir.mktmpdir do |dir|
+        options = Judges::Options.new(sizes.merge('sqlite_cache' => File.join(dir, 'cache.db'), 'github_token' => ''))
+        constructor = Fbe::Middleware::SqliteStore.method(:new)
+        store = nil
+        factory =
+          lambda do |*args, **kwargs|
+            assert_equal(maxsize, kwargs[:maxsize])
+            assert_equal(maxvsize, kwargs[:maxvsize])
+            store = constructor.call(*args, **kwargs)
+          end
+        Fbe::Middleware::SqliteStore.stub(:new, factory) do
+          refute_nil(Fbe.octo(loog: Loog::NULL, global: {}, options:))
+        end
+        refute_nil(store, 'SQLite cache must be configured')
+      end
+    end
   end
 
   def test_works_via_sqlite_store
@@ -1618,10 +1648,22 @@ class TestOcto < Fbe::Test
 
   def test_fake_pull_requests
     o = Fbe.octo(loog: Loog::NULL, global: {}, options: Judges::Options.new({ 'testing' => true }))
-    prs = o.pull_requests('yegor256/test')
+    prs = o.pull_requests('yegor256/test', state: 'all')
     assert_equal(2, prs.size)
     assert_equal(100, prs[0][:number])
     assert_equal(95, prs[1][:number])
+  end
+
+  def test_fake_pull_requests_default_to_open
+    o = Fbe::FakeOctokit.new
+    assert_equal([95], o.pull_requests('foo/bar').map { |p| p[:number] })
+  end
+
+  def test_fake_pull_requests_filter_by_state
+    o = Fbe::FakeOctokit.new
+    assert_equal([95], o.pull_requests('foo/bar', state: 'open').map { |p| p[:number] })
+    assert_equal([100], o.pull_requests('foo/bar', state: 'closed').map { |p| p[:number] })
+    assert_equal([100, 95], o.pull_requests('foo/bar', state: 'all').map { |p| p[:number] })
   end
 
   def test_fake_pull_request_reviews
@@ -1642,6 +1684,8 @@ class TestOcto < Fbe::Test
         base = pull[:base]
         assert_equal(expected, base.dig(:repo, :full_name))
         assert_equal(detail.dig(:base, :repo, :id), base.dig(:repo, :id))
+        assert_equal(base.dig(:repo, :owner, :login), detail.dig(:base, :repo, :owner, :login))
+        assert_equal(base.dig(:repo, :owner, :id), detail.dig(:base, :repo, :owner, :id))
         assert_equal(expected.split('/').first, base.dig(:user, :login))
         assert_equal(base.dig(:repo, :owner, :id), base.dig(:user, :id))
         assert_equal("#{base.dig(:user, :login)}:#{base[:ref]}", base[:label])
@@ -1651,7 +1695,7 @@ class TestOcto < Fbe::Test
 
   def test_fake_pull_request_matches_the_list
     o = Fbe.octo(loog: Loog::NULL, global: {}, options: Judges::Options.new({ 'testing' => true }))
-    o.pull_requests('yegor256/test').each do |listed|
+    o.pull_requests('yegor256/test', state: 'all').each do |listed|
       fetched = o.pull_request('yegor256/test', listed[:number])
       assert_equal(listed[:id], fetched[:id])
       assert_equal(listed[:state], fetched[:state])

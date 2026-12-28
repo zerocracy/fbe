@@ -630,7 +630,7 @@ class Fbe::FakeOctokit # rubocop:disable Metrics/ClassLength
         changed_files: 2
       }
     else
-      fixture = pull_requests(repo).find { |p| p[:number] == number }&.to_attrs || {}
+      fixture = pull_requests(repo, state: 'all').find { |p| p[:number] == number }&.to_attrs || {}
       {
         id: 42,
         number:,
@@ -648,19 +648,19 @@ class Fbe::FakeOctokit # rubocop:disable Metrics/ClassLength
         closed_at: Time.parse('2024-12-20'),
         merged_at: Time.parse('2024-12-20'),
         created_at: Time.parse('2024-09-20')
-      }.merge(fixture).merge(base: (fixture[:base] || {}).merge(repo: repository(repo)))
+      }.merge(fixture).merge(base: fixture[:base] || { repo: repository(repo) })
     end
   end
 
   # Lists pull requests for a repository.
   #
   # @param [String, Integer] repo Repository receiving the pull requests
-  # @param [Hash] _options Query options (ignored in mock)
+  # @param [Hash] options Query options, including +state:+ ('open', 'closed', or 'all'; defaults to 'open')
   # @return [Array<Hash>] Array of pull request hashes
   # @example
   #   client.pull_requests('octocat/Hello-World', state: 'open')
-  #   # => [{:number=>100, :state=>"closed", :title=>"#90: some title", ...}]
-  def pull_requests(repo, _options = {})
+  #   # => [{:number=>95, :state=>"open", :title=>"#80: some title", ...}]
+  def pull_requests(repo, options = {})
     project = repository(repo).to_attrs
     project[:owner] = repository(project[:full_name])[:owner].to_attrs if repo.is_a?(Integer)
     owner = project[:owner]
@@ -724,7 +724,7 @@ class Fbe::FakeOctokit # rubocop:disable Metrics/ClassLength
           repo: project
         }
       }
-    ]
+    ].select { |pull| options.fetch(:state, 'open') == 'all' || pull[:state] == options.fetch(:state, 'open') }
   end
 
   def pull_request_reviews(_repo, _number)
