@@ -1136,11 +1136,15 @@ class TestOcto < Fbe::Test
     )
     octo = Fbe.octo(loog:, global: {}, options: Judges::Options.new)
     octo.repository('foo/bar')
+    probes = 0
     octo.instance_variable_get(:@origin).define_singleton_method(:rate_limit!) do
+      probes += 1
       raise(Faraday::ConnectionFailed, 'GitHub is down')
     end
     octo.print_trace!(all: true)
+    assert_equal(1, probes)
     assert_includes(loog.to_s, 'quota unknown')
+    assert_includes(loog.to_s, 'GitHub is down')
   end
 
   def test_print_trace
