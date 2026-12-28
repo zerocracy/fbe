@@ -5,6 +5,7 @@
 
 require 'loog'
 require 'tmpdir'
+require 'yard'
 require_relative '../../lib/fbe/award'
 require_relative '../../lib/fbe/bylaws'
 require_relative '../test__helper'
@@ -23,6 +24,15 @@ class TestBylaws < Fbe::Test
   def test_rejects_negative_revert_count
     bylaw = Fbe::Award::Bylaw.new
     assert_raises(Fbe::Error) { bylaw.revert(-1) }
+  end
+
+  def test_markdown_example_matches_output
+    YARD.parse(File.expand_path('../../lib/fbe/award.rb', __dir__))
+    example = YARD::Registry.at('Fbe::Award::Bylaw#markdown').tag(:example).text
+    bylaw = Fbe::Award::Bylaw.new
+    bylaw.intro('This bylaw rewards code contributions')
+    bylaw.line('award **50** points')
+    assert_equal(example.lines.last.strip.delete_prefix('#=> "').delete_suffix('"'), bylaw.markdown)
   end
 
   def test_simple

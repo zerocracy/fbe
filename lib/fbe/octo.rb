@@ -148,6 +148,13 @@ def Fbe.octo(options: $options, global: $global, loog: $loog) # rubocop:disable 
         o =
           decoor(o, loog:, trace:, limits:, mutex:) do # rubocop:disable Metrics/BlockLength
             def print_trace!(all: false, max: 5)
+              return @loog.debug('GitHub API trace is empty') if @mutex.synchronize { @trace.empty? }
+              quota =
+                begin
+                  "#{@origin.rate_limit!.remaining} quota left"
+                rescue Octokit::Error, Faraday::Error, JSON::ParserError => e
+                  "quota unknown: #{e.message}"
+                end
               @mutex.synchronize do
                 if @trace.empty?
                   @loog.debug('GitHub API trace is empty')
@@ -177,7 +184,7 @@ def Fbe.octo(options: $options, global: $global, loog: $loog) # rubocop:disable 
                     begin
                       "#{@origin.rate_limit!.remaining} quota left"
                     rescue Octokit::ServerError, Octokit::Unauthorized, Octokit::Forbidden,
-                           Faraday::ConnectionFailed, Faraday::TimeoutError => e
+                      Faraday::ConnectionFailed, Faraday::TimeoutError => e
                       @loog.warn("Failed to check GitHub API quota for the trace: #{e.message}")
                       'quota unknown'
                     end
