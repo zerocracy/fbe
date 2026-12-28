@@ -630,7 +630,7 @@ class Fbe::FakeOctokit # rubocop:disable Metrics/ClassLength
         changed_files: 2
       }
     else
-      fixture = pull_requests(repo).find { |p| p[:number] == number }&.to_attrs || {}
+      fixture = pull_requests(repo, state: 'all').find { |p| p[:number] == number }&.to_attrs || {}
       {
         id: 42,
         number:,
@@ -655,12 +655,12 @@ class Fbe::FakeOctokit # rubocop:disable Metrics/ClassLength
   # Lists pull requests for a repository.
   #
   # @param [String] _repo Repository name (ignored in mock)
-  # @param [Hash] _options Query options (ignored in mock)
+  # @param [Hash] options Query options, including +state:+ ('open', 'closed', or 'all'; defaults to 'open')
   # @return [Array<Hash>] Array of pull request hashes
   # @example
   #   client.pull_requests('octocat/Hello-World', state: 'open')
-  #   # => [{:number=>100, :state=>"closed", :title=>"#90: some title", ...}]
-  def pull_requests(_repo, _options = {})
+  #   # => [{:number=>95, :state=>"open", :title=>"#80: some title", ...}]
+  def pull_requests(_repo, options = {})
     [
       {
         id: 2_072_543_250,
@@ -720,7 +720,7 @@ class Fbe::FakeOctokit # rubocop:disable Metrics/ClassLength
           repo: repository('zerocracy/repo')
         }
       }
-    ]
+    ].select { |pull| options.fetch(:state, 'open') == 'all' || pull[:state] == options.fetch(:state, 'open') }
   end
 
   def pull_request_reviews(_repo, _number)
