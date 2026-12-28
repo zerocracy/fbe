@@ -31,11 +31,11 @@ require_relative 'unmask_repos'
 # @example Iterate through repositories processing issues
 #   Fbe.iterate do
 #     as 'issues_iterator'
-#     by '(and (eq what "issue") (gt created_at $before))'
+#     by '(agg (and (eq what "issue") (eq repository $repository) (gt number $before)) (min number))'
 #     repeats 5
-#     over do |repository_id, issue_id|
-#       process_issue(repository_id, issue_id)
-#       issue_id + 1
+#     over do |repository_id, issue_number|
+#       $loog.info("Processing issue ##{issue_number} in repository ##{repository_id}")
+#       issue_number
 #     end
 #   end
 def Fbe.iterate(
@@ -68,14 +68,15 @@ end
 # resuming after interruptions.
 #
 # @example Processing pull requests with state management
-#   iterator = Fbe::Iterate.new(fb: fb, loog: loog, options: options, global: global)
+#   iterator = Fbe::Iterate.new(
+#     fb: fb, loog: loog, options: options, global: global, epoch: epoch, kickoff: kickoff
+#   )
 #   iterator.as('pull_requests')
-#   iterator.by('(and (eq what "pull_request") (gt number $before))')
+#   iterator.by('(agg (and (eq what "pull_request") (eq repository $repository) (gt number $before)) (min number))')
 #   iterator.repeats(10)
-#   iterator.over(timeout: 600) do |repo_id, pr_number|
-#     # Process pull request
-#     fetch_and_store_pr(repo_id, pr_number)
-#     pr_number + 1  # Return next PR number to process
+#   iterator.over do |repo_id, pr_number|
+#     loog.info("Processing pull request ##{pr_number} in repository ##{repo_id}")
+#     pr_number  # Save the last processed PR number
 #   end
 #
 # Author:: Yegor Bugayenko (yegor256@gmail.com)
@@ -190,7 +191,9 @@ class Fbe::Iterate
   #
   # When set, all matching results will be fetched, and distinct values of the
   # specified field will be iterated in ascending order. This executes the query once per repository
-  # instead of calling one() repeatedly.
+  # instead of calling one() repeatedly. Numbers (integers and floats together)
+  # come first, followed by strings and then times, ascending within each group.
+  # Only the first value of each field is used; missing fields are ignored.
   #
   # @param [String] prop The fact attribute to sort by
   # @return [nil] Nothing is returned
@@ -317,7 +320,9 @@ class Fbe::Iterate
           if @sorting
             values[repo] ||= @fb.query(@query).each(
               @fb, before: before[repo], repository: repo
-            ).filter_map { |f| f.public_send(@sorting) if f[@sorting] }.tap(&:uniq!).sort!.each
+            ).filter_map { projected(_1) }.tap(&:uniq!).sort_by do |v|
+              [v.is_a?(Numeric) ? 'Numeric' : v.class.name, v]
+            end.each
             begin
               values[repo].next
             rescue StopIteration
@@ -373,5 +378,13 @@ class Fbe::Iterate
         Fbe.overwrite(f, @label, latest[repo], fb: @fb)
       end
     end
+  end
+
+  private
+
+  def projected(fact)
+    vals = fact[@sorting]
+    return if vals.nil?
+    fact.public_methods.include?(@sorting.to_sym) ? vals.first : fact.public_send(@sorting)
   end
 end

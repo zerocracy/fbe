@@ -14,6 +14,14 @@ require_relative '../test__helper'
 # Copyright:: Copyright (c) 2024-2026 Zerocracy
 # License:: MIT
 class TestIterate < Fbe::Test
+  def test_convenience_documented_example
+    assert_documented_example('Iterate through repositories processing issues', 'issue', 'issues_iterator')
+  end
+
+  def test_class_documented_example
+    assert_documented_example('Processing pull requests with state management', 'pull_request', 'pull_requests')
+  end
+
   def test_quota_unaware_runs_while_off_quota
     assert_equal([1], scanned_off_quota { quota_unaware }, 'An unaware iterator must still reach its block')
   end
@@ -53,6 +61,29 @@ class TestIterate < Fbe::Test
       end
     end
     assert_equal(1, fb.size)
+  end
+
+  def test_sorts_projections_whose_name_is_also_a_ruby_method
+    opts = Judges::Options.new(['repositories=foo/bar', 'testing=true'])
+    fb = Fbe.fb(fb: Factbase.new, global: {}, options: opts, loog: Loog::NULL)
+    [16, 11].each do |issue|
+      f = fb.insert
+      f.where = 'github'
+      f.repository = 7
+      f.issue = issue
+    end
+    seen = []
+    Fbe.iterate(fb:, loog: Loog::NULL, options: opts, global: {}) do
+      as('position')
+      by('(and (exists issue) (as class issue))')
+      sort_by('class')
+      repeats(3)
+      over do |_, item|
+        seen << item
+        seen.size
+      end
+    end
+    assert_equal([11, 16], seen)
   end
 
   def test_sorts_and_resumes_using_projected_values
@@ -548,6 +579,30 @@ class TestIterate < Fbe::Test
     assert_equal(3, fb.query('(eq what "iterate")').each.first.distinct_values)
   end
 
+  def test_sort_by_orders_mixed_value_types
+    opts = Judges::Options.new(['repositories=foo/bar', 'testing=true'])
+    fb = Fbe.fb(fb: Factbase.new, global: {}, options: opts, loog: Loog::NULL)
+    early = Time.utc(2024, 1, 1)
+    late = Time.utc(2025, 1, 1)
+    [late, 'beta', 10, 2.5, 'alpha', early, 2, 'alpha'].each do |rank|
+      fb.insert.rank = rank
+    end
+    fb.insert.other = 'missing rank'
+    seen = []
+    Fbe.iterate(fb:, loog: Loog::NULL, options: opts, global: {}, epoch: Time.now, kickoff: Time.now) do
+      as('mixed_values')
+      by('(always)')
+      sort_by('rank')
+      repeats(20)
+      over do |_repository, rank|
+        seen << rank
+        seen.size
+      end
+    end
+    assert_equal([2, 2.5, 10, 'alpha', 'beta', early, late], seen)
+    assert_equal(seen.size, fb.query('(eq what "iterate")').each.first.mixed_values)
+  end
+
   def test_sort_by_configuration # rubocop:disable Metrics/AbcSize
     opts = Judges::Options.new(['repositories=foo/bar', 'testing=true'])
     global = {}
@@ -854,6 +909,36 @@ class TestIterate < Fbe::Test
   end
 
   private
+
+  def assert_documented_example(title, what, label)
+    saved = [$fb, $loog, $options, $global]
+    options = Judges::Options.new(['repositories=foo/bar', 'testing=true'])
+    loog = Loog::Buffer.new
+    global = {}
+    fb = Factbase.new
+    [3, 1, 2].each do |number|
+      fb.insert.then do |fact|
+        fact.what = what
+        fact.number = number
+        fact.repository = 3_861_188_962
+      end
+    end
+    context = Object.new.instance_eval { binding }
+    { fb:, loog:, options:, global:, epoch: Time.now, kickoff: Time.now }.each do |key, value|
+      context.local_variable_set(key, value)
+    end
+    source = File.read(File.expand_path('../../lib/fbe/iterate.rb', __dir__))
+    code = source.match(/# @example #{Regexp.escape(title)}\n((?:#   .*\n)+)/)[1]
+    $fb = fb
+    $loog = loog
+    $options = options
+    $global = global
+    context.eval(code.lines.map { |line| line.delete_prefix('#   ') }.join)
+    assert_equal(3, fb.query('(eq what "iterate")').each.first[label].first)
+    assert_equal(%w[1 2 3], loog.to_s.scan(/Processing .* #(\d+) in repository/).flatten)
+  ensure
+    $fb, $loog, $options, $global = saved
+  end
 
   def scanned_off_quota(&setup)
     opts = Judges::Options.new(['repositories=foo/bar', 'testing=true'])
