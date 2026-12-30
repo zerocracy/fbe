@@ -135,13 +135,14 @@ class Fbe::FakeOctokit # rubocop:disable Metrics/ClassLength
 
   # Gets organization memberships for the authenticated user.
   #
-  # @param [Hash] _options Additional options (not used in mock)
+  # @param [Hash] options Membership filters
+  # @option options [String] :state Return only active or pending memberships
   # @return [Array<Hash>] Array of organization membership objects
   # @example
   #   fake_client = Fbe::FakeOctokit.new
   #   fake_client.organization_memberships #=> [{:url=>"https://api.github.com/orgs/...", ...}]
-  def organization_memberships(_options = {})
-    [
+  def organization_memberships(options = {})
+    memberships = [
       {
         url: 'https://api.github.com/orgs/zerocracy/memberships/yegor256',
         state: 'active',
@@ -207,6 +208,9 @@ class Fbe::FakeOctokit # rubocop:disable Metrics/ClassLength
         user: user(526_301)
       }
     ]
+    state = options[:state] || options['state']
+    return memberships if state.nil?
+    memberships.select { |membership| membership[:state] == state.to_s }
   end
 
   # Updates the authenticated user's organization membership.
