@@ -55,11 +55,11 @@ def Fbe.regularly(area, p_every_days, p_since_days = nil, fb: Fbe.fb, judge: $ju
     f = fbt.insert
     f.what = 'regularly'
     f.judge = judge
-    f.when = Time.now
+    recorded = Time.now
+    f.when = recorded
     unless p_since_days.nil?
       days = pmp.filter_map { |f| f[p_since_days]&.first }.first || 28
-      since = Time.now - (days * 24 * 60 * 60)
-      f.since = since
+      f.since = recorded - (days * 24 * 60 * 60)
     end
     yield(f)
   end
