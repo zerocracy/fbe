@@ -83,6 +83,7 @@ def Fbe.unmask_repos( # rubocop:disable Metrics/AbcSize, Metrics/CyclomaticCompl
   masks = (options.repositories || '').split(',')
   masks.map!(&:strip)
   masks.reject!(&:empty?)
+  listings = {}
   masks.reject { |m| m.start_with?('-') }.each do |mask|
     re = Fbe.mask_to_regex(mask)
     unless mask.include?('*')
@@ -90,7 +91,7 @@ def Fbe.unmask_repos( # rubocop:disable Metrics/AbcSize, Metrics/CyclomaticCompl
       next
     end
     org = mask.split('/')[0]
-    list =
+    list = listings[org.downcase] ||=
       begin
         octo.organization_repositories(org, type: 'all')
       rescue Octokit::NotFound
