@@ -120,6 +120,12 @@ class Fbe::Middleware::RateLimit < Faraday::Middleware
     end
   end
 
+  # Read a decimal counter, leaving the local estimate intact for invalid headers.
+  def counter(value)
+    text = value.to_s.strip
+    Integer(text, 10) if text.match?(/\A[0-9]+\z/)
+  end
+
   # Syncs quota counters from real API response headers.
   #
   # When the response was served by Faraday::HttpCache from cache
@@ -134,17 +140,16 @@ class Fbe::Middleware::RateLimit < Faraday::Middleware
     return if response_env[:http_cache_trace]&.include?(:fresh)
     headers = response_env.response_headers
     return unless headers
-    used = headers['x-ratelimit-used']
+    used = counter(headers['x-ratelimit-used'])
     unless used.nil?
       if path&.start_with?('/search/')
-        @searchused = Integer(used)
+        @searchused = used
       else
-        @used = Integer(used)
+        @used = used
       end
     end
-    remaining = headers['x-ratelimit-remaining']
-    return unless remaining
-    count = Integer(remaining)
+    count = counter(headers['x-ratelimit-remaining'])
+    return unless count
     if path&.start_with?('/search/')
       @searchleft = count
     else
