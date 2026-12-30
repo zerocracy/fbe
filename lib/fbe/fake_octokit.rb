@@ -777,12 +777,12 @@ class Fbe::FakeOctokit # rubocop:disable Metrics/ClassLength
   # and every item of a +type:pr+ query has a +pull_request+ object.
   #
   # @param [String] query The search query
-  # @param [Hash] _options Additional options (not used in mock)
-  # @return [Hash] The total count and the items found
+  # @param [Hash] options Optional +page+ and +per_page+ parameters
+  # @return [Hash] The total count and the items on the requested page
   # @example
   #   client.search_issues('repo:foo/bar type:issue closed:>2024-08-01')[:items].first[:closed_at]
   #   # => 2024-08-21 19:00:00 UTC
-  def search_issues(query, _options = {})
+  def search_issues(query, options = {})
     found =
       if query.include?('type:pr') && query.include?('is:unmerged')
         {
@@ -849,7 +849,7 @@ class Fbe::FakeOctokit # rubocop:disable Metrics/ClassLength
       end
     closed = query.include?('closed:') || query.include?('is:closed')
     found.merge(
-      items: found[:items].map do |i|
+      items: page(found[:items], options).map do |i|
         item = {
           state: closed ? 'closed' : 'open',
           closed_at: (i.dig(:pull_request, :merged_at) || Time.parse('2024-08-24 19:00:00 UTC') if closed),
@@ -914,8 +914,8 @@ class Fbe::FakeOctokit # rubocop:disable Metrics/ClassLength
     { resources: { core:, search: { limit: 30, remaining: 30, reset:, used: 0 } }, rate: core }
   end
 
-  def search_commits(_query, _options = {})
-    {
+  def search_commits(_query, options = {})
+    found = {
       total_count: 3,
       incomplete_results: false,
       items: [
@@ -969,6 +969,7 @@ class Fbe::FakeOctokit # rubocop:disable Metrics/ClassLength
         }
       ]
     }
+    found.merge(items: page(found[:items], options))
   end
 
   def issue_timeline(_repo, _issue, _options = {})
@@ -1816,6 +1817,14 @@ class Fbe::FakeOctokit # rubocop:disable Metrics/ClassLength
         contributions: 1
       }
     ]
+  end
+
+  private
+
+  def page(items, options)
+    size = Integer(options[:per_page] || options['per_page'] || 30).clamp(1, 100)
+    page = [Integer(options[:page] || options['page'] || 1), 1].max
+    items.slice((page - 1) * size, size) || []
   end
 end
 
