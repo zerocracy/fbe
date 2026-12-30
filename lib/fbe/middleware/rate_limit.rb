@@ -45,17 +45,18 @@ class Fbe::Middleware::RateLimit < Faraday::Middleware
   # @param [Faraday::Env] env The request environment
   # @return [Faraday::Response] The response from cache or the next middleware
   def call(env)
+    path = env.url.path.sub(%r{\A/api/v3/}, '/')
     took = nil
-    if env.url.path == '/rate_limit'
+    if path == '/rate_limit'
       @refresh.synchronize { handle_rate_limit_request(env) }
     else
-      @lock.synchronize { took = track_request(env.url.path) }
+      @lock.synchronize { took = track_request(path) }
       @app.call(env).on_complete do |response_env|
-        @lock.synchronize { sync(response_env, env.url.path) }
+        @lock.synchronize { sync(response_env, path) }
       end
     end
   rescue StandardError
-    @lock.synchronize { untrack_request(took) } unless env.url.path == '/rate_limit'
+    @lock.synchronize { untrack_request(took) } unless path == '/rate_limit'
     raise
   end
 

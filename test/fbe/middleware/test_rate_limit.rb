@@ -91,6 +91,23 @@ class RateLimitTest < Fbe::Test
     assert_requested(:get, 'https://api.github.com/rate_limit', times: 2)
   end
 
+  def test_tracks_enterprise_rest_paths
+    tracker = {}
+    quotas = { 'rate' => { 'remaining' => 500 }, 'resources' => { 'search' => { 'remaining' => 8 } } }
+    endpoint = 'https://enterprise.example/api/v3'
+    probe = stub_request(:get, "#{endpoint}/rate_limit")
+      .to_return(body: quotas.to_json, headers: { 'Content-Type' => 'application/json' })
+    stub_request(:get, "#{endpoint}/search/issues")
+      .to_return(body: '{}', headers: { 'Content-Type' => 'application/json', 'X-RateLimit-Remaining' => '7' })
+    conn = create_connection(tracker)
+    conn.get("#{endpoint}/rate_limit")
+    conn.get("#{endpoint}/search/issues")
+    response = conn.get("#{endpoint}/rate_limit")
+    assert_equal(500, response.body.dig('rate', 'remaining'))
+    assert_equal(7, response.body.dig('resources', 'search', 'remaining'))
+    assert_requested(probe, times: 1)
+  end
+
   def test_handles_response_without_rate_data
     stub_request(:get, 'https://api.github.com/rate_limit')
       .to_return(status: 200, body: '{}', headers: { 'Content-Type' => 'application/json' })
