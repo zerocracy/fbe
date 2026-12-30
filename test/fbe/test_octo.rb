@@ -1031,6 +1031,15 @@ class TestOcto < Fbe::Test
     end
   end
 
+  def test_fake_list_issues_includes_closed_work_only_when_requested
+    client = Fbe.octo(loog: Loog::NULL, global: {}, options: Judges::Options.new({ 'testing' => true }))
+    repo = 'foo/bazz'
+    closed = client.list_issues(repo, state: 'closed')
+    assert_equal([142, 143], closed.map { |item| item[:number] })
+    assert_equal(%w[closed closed], closed.map { |item| item[:state] })
+    assert_equal(client.list_issues(repo) + closed, client.list_issues(repo, 'state' => 'all'))
+  end
+
   def test_fake_list_issues
     o = Fbe.octo(loog: Loog::NULL, global: {}, options: Judges::Options.new({ 'testing' => true }))
     o.list_issues('foo/bazz').first.then do |issue|

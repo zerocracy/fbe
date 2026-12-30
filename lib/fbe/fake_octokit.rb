@@ -489,17 +489,19 @@ class Fbe::FakeOctokit # rubocop:disable Metrics/ClassLength
   # Lists issues for a repository.
   #
   # @param [String] repo Repository name ('owner/repo')
-  # @param [Hash] _options Query options (ignored in mock)
+  # @param [Hash] options Filter by +state+ (open by default, closed or all)
   # @return [Array<Hash>] Array of issue hashes
   # @example
   #   client.list_issues('octocat/Hello-World', state: 'open')
   #   # => [{:number=>42, :title=>"Found a bug", ...}, ...]
-  def list_issues(repo, _options = {})
-    [
-      issue(repo, 42),
-      issue(repo, 43)
-    ].tap do |list|
-      list.prepend(issue(repo, 144)) if repo == 'foo/bazz'
+  def list_issues(repo, options = {})
+    state = (options[:state] || options['state'] || 'open').to_s
+    numbers = [42, 43]
+    numbers.unshift(144) if repo == 'foo/bazz'
+    numbers.push(142, 143) if %w[closed all].include?(state)
+    numbers.filter_map do |number|
+      item = issue(repo, number)
+      item if state == 'all' || item[:state] == state
     end
   end
 
