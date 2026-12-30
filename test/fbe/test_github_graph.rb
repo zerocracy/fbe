@@ -170,6 +170,26 @@ class TestGitHubGraph < Fbe::Test
     assert_match(/Rate limit exceeded/, e.message)
   end
 
+  def test_reports_an_error_below_an_existing_repository
+    graph = Fbe::Graph.new(token: 'x')
+    raw = [{ 'message' => 'Reference unavailable', 'path' => %w[repository ref] }]
+    GraphQL::Client::Errors.normalize_error_paths({ 'repository' => { 'ref' => nil } }, raw)
+    data = Object.new
+    data.define_singleton_method(:errors) { GraphQL::Client::Errors.new(raw, ['data']) }
+    response = Object.new
+    response.define_singleton_method(:errors) { GraphQL::Client::Errors.new(raw) }
+    response.define_singleton_method(:data) { data }
+    fake = Object.new
+    fake.define_singleton_method(:parse) { |q| q }
+    fake.define_singleton_method(:query) { |_parsed| response }
+    graph.define_singleton_method(:client) { fake }
+    err =
+      assert_raises(Fbe::Error) do
+        graph.query('{ repository(owner: "a", name: "b") { ref(qualifiedName: "main") { name } } }')
+      end
+    assert_includes(err.message, 'Reference unavailable')
+  end
+
   def test_dont_raise_when_data_is_null_and_nothing_failed
     WebMock.disable_net_connect!
     graph = Fbe::Graph.new(token: 'x')
