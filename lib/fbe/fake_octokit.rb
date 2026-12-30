@@ -914,9 +914,8 @@ class Fbe::FakeOctokit # rubocop:disable Metrics/ClassLength
     { resources: { core:, search: { limit: 30, remaining: 30, reset:, used: 0 } }, rate: core }
   end
 
-  def search_commits(_query, _options = {})
-    {
-      total_count: 3,
+  def search_commits(query, _options = {})
+    found = {
       incomplete_results: false,
       items: [
         {
@@ -969,6 +968,16 @@ class Fbe::FakeOctokit # rubocop:disable Metrics/ClassLength
         }
       ]
     }
+    bounds =
+      query.scan(/(?:\A|\s)author-date:([<>]=?)(\d{4}-\d{2}-\d{2})(?=\s|\z)/)
+        .map { |operator, day| [operator, Date.iso8601(day)] }
+    unless bounds.empty?
+      found[:items].select! do |item|
+        authored = item.dig(:commit, :author, :date).getutc.to_date
+        bounds.any? { |operator, day| authored.public_send(operator, day) }
+      end
+    end
+    found.merge(total_count: found[:items].size)
   end
 
   def issue_timeline(_repo, _issue, _options = {})
