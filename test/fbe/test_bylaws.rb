@@ -58,8 +58,9 @@ class TestBylaws < Fbe::Test
   end
 
   def test_second_size_penalty_above_the_contribution_reward_floor
-    award = Fbe::Award.new(Fbe.bylaws(love: 4)['code-contribution-was-rewarded'])
-    assert_equal(8, award.bill(hoc: 850, comments: 5, reviews: 1).points)
+    award = Fbe::Award.new(Fbe.bylaws(anger: 1)['code-contribution-was-rewarded'])
+    assert_equal(22, award.bill(hoc: 800, comments: 5, reviews: 1).points)
+    assert_equal(14, award.bill(hoc: 801, comments: 5, reviews: 1).points)
   end
 
   def test_contribution_bylaw_explains_the_recipient_and_second_size_penalty
