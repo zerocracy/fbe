@@ -14,6 +14,26 @@ require_relative '../test__helper'
 # Copyright:: Copyright (c) 2024-2026 Zerocracy
 # License:: MIT
 class TestOverwrite < Fbe::Test
+  def test_changes_the_numeric_type_in_a_single_property
+    fb = Factbase.new
+    fact = fb.insert
+    fact._id = 1
+    fact.amount = 3
+    Fbe.overwrite(fact, 'amount', 3.0, fb:)
+    assert_equal(1, fb.query('(eq (type amount) "Float")').each.count)
+  end
+
+  def test_changes_the_numeric_type_in_a_property_map
+    fb = Factbase.new
+    fact = fb.insert
+    fact._id = 1
+    fact.amount = 3.0
+    fact.price = 2.5
+    Fbe.overwrite(fact, { amount: 3 }, fb:)
+    assert_equal(1, fb.query('(eq (type amount) "Integer")').each.count)
+    assert_equal([2.5], fb.query('(always)').each.first['price'])
+  end
+
   def test_adds_aliased_keys_without_recreating_the_fact
     fb = Factbase.new
     fact = fb.insert
