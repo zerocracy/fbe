@@ -58,6 +58,17 @@ class TestOcto < Fbe::Test
     assert_equal('User', o.user(42)[:type])
   end
 
+  def test_preserves_repository_fixtures_across_case_changes
+    fake = Fbe::FakeOctokit.new
+    repo = fake.repository('ZeroCracy/Datum')
+    assert(repo[:archived], 'a differently cased mask must still skip the archived repository')
+    assert_equal(fake.repository('zerocracy/datum').dig(:owner, :id), repo.dig(:owner, :id))
+    assert_equal(0, fake.repository('Yegor256/Empty-Repo')[:size])
+    active = fake.repository('ZeroCracy/Fbe')
+    refute(active[:archived])
+    assert_operator(active[:size], :>, 0)
+  end
+
   def test_fake_events_have_one_repo_shape
     events = Fbe::FakeOctokit.new.repository_events('yegor256/judges')
     events.each do |e|
