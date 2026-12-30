@@ -41,7 +41,8 @@ def Fbe.fb(fb: $fb, global: $global, options: $options, loog: $loog) # rubocop:d
     end
     global[:fb] ||=
       begin
-        rules = Dir.glob(File.join(File.join(__dir__, '../../rules'), '*.fe')).map { |f| File.read(f) }
+        home = File.expand_path('../../rules', __dir__)
+        rules = Dir.glob('*.fe', base: home).map { |f| File.read(File.join(home, f)) }
         fbe = Factbase::Rules.new(
           fb,
           "(and \n#{rules.join("\n")}\n)",
