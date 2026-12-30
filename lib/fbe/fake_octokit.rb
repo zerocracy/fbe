@@ -357,16 +357,13 @@ class Fbe::FakeOctokit # rubocop:disable Metrics/ClassLength
   # Lists releases for a repository.
   #
   # @param [String] repo Repository name
-  # @param [Hash] _opts Options hash (ignored in mock)
+  # @param [Hash] opts Optional page number and number of releases per page
   # @return [Array<Hash>] Array of release hashes
   # @example
   #   client.releases('octocat/Hello-World')
   #   # => [{:id=>1, :tag_name=>"0.19.1", :name=>"just a fake name", ...}, ...]
-  def releases(repo, _opts = {})
-    [
-      release("https://api.github.com/repos/#{repo}/releases/1"),
-      release("https://api.github.com/repos/#{repo}/releases/2")
-    ]
+  def releases(repo, opts = {})
+    page([1, 2], opts).map { |id| release("https://api.github.com/repos/#{repo}/releases/#{id}") }
   end
 
   # Lists mock milestones, including one without a deadline.
@@ -1771,8 +1768,8 @@ class Fbe::FakeOctokit # rubocop:disable Metrics/ClassLength
     }
   end
 
-  def contributors(_repo, _anon = nil, _options = {})
-    [
+  def contributors(_repo, _anon = nil, options = {})
+    rows = [
       {
         login: 'yegor256',
         id: 526_301,
@@ -1816,7 +1813,19 @@ class Fbe::FakeOctokit # rubocop:disable Metrics/ClassLength
         contributions: 1
       }
     ]
+    page(rows, options)
   end
+
+  # Select the requested GitHub REST page from the fixture's ordered records.
+  def page(rows, options)
+    size = Integer((options[:per_page] || options['per_page']).to_s, 10, exception: false)
+    size = size&.positive? ? [size, 100].min : 30
+    number = Integer((options[:page] || options['page']).to_s, 10, exception: false)
+    offset = ([number || 1, 1].max - 1) * size
+    return [] if offset >= rows.size
+    rows.slice(offset, auto_paginate ? rows.size : size)
+  end
+  private :page
 end
 
 require_relative 'fake_octokit/sawyered'
