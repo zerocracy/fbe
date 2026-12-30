@@ -313,6 +313,7 @@ class Fbe::Award
     def to_p(any)
       case any
       when PTerm
+        return "(#{any})" if any.op == :if && %i[plus minus times div eq lt lte gt gte].include?(@op)
         any.to_s
       when Symbol
         s = any.to_s
