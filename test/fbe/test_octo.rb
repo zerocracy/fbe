@@ -717,6 +717,20 @@ class TestOcto < Fbe::Test
     assert_raises(StandardError) { o.repository('zerocracy/fbe') }
   end
 
+  def test_fake_usage_covers_the_entire_workflow_job
+    client = Fbe::FakeOctokit.new
+    repo = 'zerocracy/baza'
+    checks = client.check_runs_for_ref(repo, 'abc')[:check_runs]
+    assert_equal(7, checks.size)
+    checks.each do |check|
+      job = client.workflow_run_job(repo, check[:id])
+      elapsed = Time.parse(job[:completed_at].to_s) - Time.parse(job[:started_at].to_s)
+      usage = client.workflow_run_usage(repo, job[:run_id])
+      assert_equal(933_000, usage[:run_duration_ms])
+      assert_equal(elapsed * 1000, usage[:run_duration_ms])
+    end
+  end
+
   def test_workflow_run_usage
     WebMock.disable_net_connect!
     o = Fbe.octo(loog: Loog::NULL, global: {}, options: Judges::Options.new({ 'testing' => true }))
