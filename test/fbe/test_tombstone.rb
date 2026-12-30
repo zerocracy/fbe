@@ -12,6 +12,19 @@ require_relative '../test__helper'
 # Copyright:: Copyright (c) 2024-2026 Zerocracy
 # License:: MIT
 class TestTombstone < Fbe::Test
+  def test_checks_unsorted_bulk_membership
+    fb = Factbase.new
+    f = fb.insert
+    f.what = 'tombstone'
+    f.where = 'github'
+    f.repository = 42
+    %w[11-15 3-7 6-10 2].each { |text| f.issues = text }
+    ts = Fbe::Tombstone.new(fb:)
+    assert(ts.has?('github', 42, [12, 2, 8, 8, 3]))
+    refute(ts.has?('github', 42, [12, 1, 8]))
+    refute(ts.has?('github', 42, [2, 15, 16]))
+  end
+
   def test_simple
     fb = Factbase.new
     ts = Fbe::Tombstone.new(fb:)
