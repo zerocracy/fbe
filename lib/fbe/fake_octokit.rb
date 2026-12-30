@@ -1015,7 +1015,7 @@ class Fbe::FakeOctokit # rubocop:disable Metrics/ClassLength
           id: name_to_number('yegor256/judges'),
           full_name: 'yegor256/judges'
         },
-        created_at: random_time
+        created_at: Time.parse('2025-05-11 18:17:16 UTC')
       },
       {
         node_id: 'ITCE_examplevq862Ga8lzwAAAAQZbq9S',
@@ -1028,7 +1028,7 @@ class Fbe::FakeOctokit # rubocop:disable Metrics/ClassLength
           id: name_to_number('yegor256/judges'),
           full_name: 'yegor256/judges'
         },
-        created_at: random_time
+        created_at: Time.parse('2025-05-11 20:23:13 UTC')
       }
     ]
   end

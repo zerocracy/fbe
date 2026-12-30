@@ -6,6 +6,7 @@
 require 'judges/options'
 require 'loog'
 require 'webmock/minitest'
+require_relative '../../lib/fbe/github_graph'
 require_relative '../../lib/fbe/octo'
 require_relative '../test__helper'
 
@@ -18,6 +19,15 @@ class TestOcto < Fbe::Test
     o = Fbe::FakeOctokit.new
     assert_equal(24_234_201, o.repository('zerocracy/fbe')[:owner][:id], 'zerocracy has its own id')
     assert_equal(526_301, o.repository('yegor256/judges')[:owner][:id], 'yegor256 keeps his id')
+  end
+
+  def test_fake_issue_type_history_matches_graphql
+    graph = Fbe::Graph::Fake.new
+    events = Fbe::FakeOctokit.new.issue_timeline('zerocracy/fbe', 42).select { |e| e[:event].start_with?('issue_type_') }
+    assert_equal(%w[issue_type_added issue_type_changed], events.map { |e| e[:event] })
+    changes = events.map { |e| graph.issue_type_event(e[:node_id]) }
+    assert_equal(changes.map { |c| c['created_at'] }, events.map { |e| e[:created_at] })
+    assert_equal(changes.first.dig('issue_type', 'id'), changes.last.dig('prev_issue_type', 'id'))
   end
 
   def test_simple_use
