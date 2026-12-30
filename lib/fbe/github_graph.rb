@@ -135,7 +135,7 @@ class Fbe::Graph # rubocop:disable Metrics/ClassLength
   #
   # @param [String] owner The repository owner (username or organization)
   # @param [String] name The repository name
-  # @param [String] branch The branch name (e.g., "master" or "main")
+  # @param [String] branch The branch name (e.g., "main") or a fully qualified Git reference
   # @param [Array<Array<String, String, String>>] repos List of owner, name, branch
   # @return [Integer, Array<Hash>] The total number of commits in the branch or array with hash
   # @example
@@ -162,9 +162,10 @@ class Fbe::Graph # rubocop:disable Metrics/ClassLength
     repos ||= [[owner, name, branch]]
     requests =
       repos.each_with_index.map do |(owner, name, branch), i|
+        ref = branch.to_s.start_with?('refs/') ? branch : "refs/heads/#{branch}"
         <<~GRAPHQL
           repo_#{i}: repository(owner: #{literal(owner)}, name: #{literal(name)}) {
-            ref(qualifiedName: #{literal(branch)}) {
+            ref(qualifiedName: #{literal(ref)}) {
               target {
                 ... on Commit {
                   history {
