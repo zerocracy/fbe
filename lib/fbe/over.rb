@@ -25,14 +25,6 @@ def Fbe.over?(
   raise(Fbe::Error, 'The $global is not set') if global.nil?
   raise(Fbe::Error, 'The $options is not set') if options.nil?
   raise(Fbe::Error, 'The $loog is not set') if loog.nil?
-  if quota_aware
-    octo = Fbe.octo(loog:, options:, global:)
-    if octo.off_quota?(threshold: 100, resource: :core) ||
-       octo.off_quota?(resource: :search, threshold: 10)
-      loog.info('We are off GitHub quota, time to stop')
-      return true
-    end
-  end
   if lifetime_aware && options.lifetime && Time.now - epoch > options.lifetime * 0.9
     loog.info("We ran out of lifetime (#{epoch.ago} already), must stop here")
     return true
@@ -40,6 +32,14 @@ def Fbe.over?(
   if timeout_aware && options.timeout && Time.now - kickoff > options.timeout * 0.9
     loog.info("We've spent more than #{kickoff.ago}, must stop here")
     return true
+  end
+  if quota_aware
+    octo = Fbe.octo(loog:, options:, global:)
+    if octo.off_quota?(threshold: 100, resource: :core) ||
+       octo.off_quota?(resource: :search, threshold: 10)
+      loog.info('We are off GitHub quota, time to stop')
+      return true
+    end
   end
   false
 end
