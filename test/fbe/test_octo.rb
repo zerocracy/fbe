@@ -809,6 +809,13 @@ class TestOcto < Fbe::Test
     refute_nil(o.off_quota?)
   end
 
+  def test_fake_user_defaults_to_the_account_of_the_memberships
+    client = Fbe.octo(loog: Loog::NULL, global: {}, options: Judges::Options.new({ 'testing' => true }))
+    assert_equal('yegor256', client.user[:login])
+    assert_equal(client.organization_memberships.first[:user], client.user)
+    assert_equal(client.user, client.user(nil, {}))
+  end
+
   def test_fetches_fake_not_found_users
     o = Fbe.octo(loog: Loog::NULL, global: {}, options: Judges::Options.new({ 'testing' => true }))
     assert_raises(Octokit::NotFound) { o.user(404_001) }
