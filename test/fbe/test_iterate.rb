@@ -355,6 +355,30 @@ class TestIterate < Fbe::Test
     assert_equal(25, markers.first.marker_test)
   end
 
+  def test_updates_the_same_marker_that_supplied_the_cursor
+    opts = Judges::Options.new(['repositories=foo/bar', 'testing=true'])
+    fb = Factbase.new
+    %w[other cursor].each_with_index do |label, idx|
+      marker = fb.insert
+      marker._id = idx + 1
+      marker.what = 'iterate'
+      marker.where = 'github'
+      marker.repository = 3_861_188_962
+      marker.public_send(:"#{label}=", 2)
+    end
+    [1, 5, 9].each { |num| fb.insert.num = num }
+    2.times do
+      Fbe.iterate(fb:, loog: Loog::NULL, global: {}, options: opts, epoch: Time.now, kickoff: Time.now) do
+        as('cursor')
+        by('(agg (gt num $before) (min num))')
+        over { |_, nxt| nxt }
+      end
+    end
+    assert_equal([9], fb.query('(eq _id 2)').each.first['cursor'])
+    assert_nil(fb.query('(eq _id 1)').each.first['cursor'])
+    assert_equal([2], fb.query('(eq _id 1)').each.first['other'])
+  end
+
   def test_keeps_the_marker_when_the_queue_is_exhausted
     opts = Judges::Options.new(['repositories=foo/bar', 'testing=true'])
     fb = Fbe.fb(fb: Factbase.new, global: {}, options: opts, loog: Loog::NULL)
