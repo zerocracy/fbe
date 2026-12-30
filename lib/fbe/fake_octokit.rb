@@ -478,8 +478,8 @@ class Fbe::FakeOctokit # rubocop:disable Metrics/ClassLength
   # @param [String] _sha Commit SHA (ignored in mock)
   # @return [Array<Hash>] Array of pull request hashes
   # @example
-  #   client.commit_pulls('octocat/Hello-World', 'abc123')
-  #   # => [{:number=>42, :state=>"open", ...}]
+  #   pulls = client.commit_pulls('octocat/Hello-World', 'abc123')
+  #   pulls.map { |pull| [pull.number, pull.state] } # => [[42, 'closed']]
   def commit_pulls(repo, _sha)
     [
       pull_request(repo, 42)
@@ -492,8 +492,8 @@ class Fbe::FakeOctokit # rubocop:disable Metrics/ClassLength
   # @param [Hash] _options Query options (ignored in mock)
   # @return [Array<Hash>] Array of issue hashes
   # @example
-  #   client.list_issues('octocat/Hello-World', state: 'open')
-  #   # => [{:number=>42, :title=>"Found a bug", ...}, ...]
+  #   issues = client.list_issues('octocat/Hello-World', state: 'open')
+  #   issues.map(&:number).sort # => [42, 43]
   def list_issues(repo, _options = {})
     [
       issue(repo, 42),
