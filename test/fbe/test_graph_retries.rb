@@ -38,6 +38,25 @@ class TestGraphRetries < Fbe::Test
     end
   end
 
+  def test_retries_query_after_http_request_timeout
+    stub_request(:post, endpoint).to_return(status: 408).then.to_return(status: 200, body: success)
+    assert_equal('octocat', graph.query('{ viewer { login } }').viewer.login)
+    assert_requested(:post, endpoint, times: 2)
+  end
+
+  def test_request_timeout_shares_the_server_error_retry_limit
+    stub_request(:post, endpoint).to_return(status: 503).times(3).then.to_return(status: 408).times(2)
+      .then.to_return(status: 200, body: success)
+    assert_match(/408/, assert_raises(Fbe::Error) { graph.query('{ viewer { login } }') }.message)
+    assert_requested(:post, endpoint, times: 5)
+  end
+
+  def test_does_not_retry_mutations_after_http_request_timeout
+    stub_request(:post, endpoint).to_return(status: 408)
+    assert_match(/408/, assert_raises(Fbe::Error) { graph.query('mutation { update { login } }') }.message)
+    assert_requested(:post, endpoint, times: 1)
+  end
+
   def test_preserves_timeout_after_four_retries
     error = Net::ReadTimeout.new('last timeout')
     stub_request(:post, endpoint).to_raise(Net::ReadTimeout.new('first timeout')).times(4).then.to_raise(error)
