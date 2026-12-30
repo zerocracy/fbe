@@ -26,6 +26,11 @@ require 'zlib'
 # @note All methods return static or pseudo-random data
 # @note No actual API calls are made
 class Fbe::FakeOctokit # rubocop:disable Metrics/ClassLength
+  def initialize
+    @mutex = Mutex.new
+    @pending = [1, 2]
+  end
+
   # Generates a random time in the past.
   #
   # @return [Time] A random time within the last 10,000 seconds
@@ -105,6 +110,7 @@ class Fbe::FakeOctokit # rubocop:disable Metrics/ClassLength
   #   fake_client = Fbe::FakeOctokit.new
   #   fake_client.user_repository_invitations #=> [{:id=>1, :node_id=>"INV_", ...}]
   def user_repository_invitations(_options = {})
+    pending = @mutex.synchronize { @pending.dup }
     [
       {
         id: 1,
@@ -130,7 +136,7 @@ class Fbe::FakeOctokit # rubocop:disable Metrics/ClassLength
         html_url: 'https://github.com/yegor256/takes/invitations',
         expired: false
       }
-    ]
+    ].select { |invite| pending.include?(invite[:id]) }
   end
 
   # Gets organization memberships for the authenticated user.
@@ -274,7 +280,9 @@ class Fbe::FakeOctokit # rubocop:disable Metrics/ClassLength
   #   fake_client.accept_repository_invitation(1) #=> true
   # rubocop:disable-next Naming/PredicateMethod
   def accept_repository_invitation(id)
-    raise(Octokit::NotFound) if id == 404_000
+    @mutex.synchronize do
+      raise(Octokit::NotFound) unless @pending.delete(Integer(id.to_s, 10, exception: false))
+    end
     true
   end
 
