@@ -25,6 +25,17 @@ class TestEnter < Fbe::Test
     assert_equal('hi', Fbe.enter('foo', 'no reason', options:, loog: Loog::NULL) { 'hi' })
   end
 
+  def test_rejects_an_invalid_job_id_before_entering_a_valve
+    WebMock.disable_net_connect!
+    [0, -1, 'abc'].product([true, nil]).each do |job, testing|
+      args = { 'job_id' => job, 'job_name' => 'test-product', 'testing' => testing }.compact
+      options = Judges::Options.new(args)
+      error = assert_raises(Fbe::Error) { Fbe.enter('foo', 'check', options:, loog: Loog::NULL) { flunk } }
+      assert_includes(error.message, 'job_id')
+    end
+    assert_not_requested(:any, %r{https://api.zerocracy.com/})
+  end
+
   def test_with_job_id
     WebMock.disable_net_connect!
     options = Judges::Options.new(
