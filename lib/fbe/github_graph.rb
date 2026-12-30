@@ -431,7 +431,9 @@ class Fbe::Graph # rubocop:disable Metrics/ClassLength
         }
       GRAPHQL
     ).to_h
-    result['repository'].filter_map do |_k, v|
+    repository = result['repository']
+    raise(Fbe::Error, "Repository '#{owner}/#{name}' not found") if repository.nil?
+    repository.filter_map do |_k, v|
       next if v.nil?
       {
         'id' => v['id'],
@@ -573,8 +575,8 @@ class Fbe::Graph # rubocop:disable Metrics/ClassLength
       releases = result.dig('repository', 'releases', 'nodes')
       break if releases.nil? || releases.empty?
       dates = releases.reject { _1['isDraft'] }.filter_map { _1['publishedAt'] && Time.parse(_1['publishedAt']) }
-      total += dates.count { _1 > since && _1 <= till }
-      break if releases.all? { _1['publishedAt'] && Time.parse(_1['publishedAt']) < since }
+      total += dates.count { _1.between?(since, till) }
+      break if releases.all? { _1['isDraft'] || (_1['publishedAt'] && Time.parse(_1['publishedAt']) < since) }
       break unless result.dig('repository', 'releases', 'pageInfo', 'hasNextPage')
       cursor = result.dig('repository', 'releases', 'pageInfo', 'endCursor')
     end
@@ -987,16 +989,17 @@ class Fbe::Graph # rubocop:disable Metrics/ClassLength
             {
               'id' => 'PRRC_kwDOK2_4A85l3obO',
               'body' => 'first message',
-              'author' => { '__typename' => 'User', 'login' => 'reviewer' },
+              'author' => { 'login' => 'reviewer' },
               'createdAt' => '2024-08-08T09:41:46Z'
             },
             {
               'id' => 'PRRC_kwDOK2_4A85l3yTp',
               'body' => 'second message',
-              'author' => { '__typename' => 'User', 'login' => 'programmer' },
+              'author' => { 'login' => 'programmer' },
               'createdAt' => '2024-08-08T10:01:55Z'
             }
-          ]
+          ],
+          'pageInfo' => { 'endCursor' => 'Y3Vyc29yOnYyOpHOZd8k6Q==', 'hasNextPage' => false }
         }
       }
     end

@@ -17,6 +17,42 @@ require_relative '../test__helper'
 # Copyright:: Copyright (c) 2024-2026 Zerocracy
 # License:: MIT
 class TestConclude < Fbe::Test
+  def setup
+    super
+    @globals = [$fb, $epoch, $global, $options, $loog, $judge]
+  end
+
+  def teardown
+    $fb, $epoch, $global, $options, $loog, $judge = @globals
+    super
+  end
+
+  def test_restores_globals_after_concluding
+    %w[test_ignores_globals test_with_defaults].each do |name|
+      before = [Factbase.new, Time.now, {}, Judges::Options.new, Loog::NULL, 'previous-judge']
+      $fb, $epoch, $global, $options, $loog, $judge = before
+      result = self.class.new(name).run
+      assert_predicate(result, :passed?, name)
+      after = [$fb, $epoch, $global, $options, $loog, $judge]
+      before.zip(after).each do |expected, actual|
+        assert_same(expected, actual, name)
+      end
+    end
+  end
+
+  def test_restores_globals_after_concluding_raises
+    before = [Factbase.new, Time.now, {}, Judges::Options.new, Loog::NULL, 'previous-judge']
+    $fb, $epoch, $global, $options, $loog, $judge = before
+    Fbe.stub(:conclude, ->(**) { raise(Fbe::Error, 'Concluding failed') }) do
+      result = self.class.new('test_ignores_globals').run
+      assert_predicate(result, :error?)
+    end
+    after = [$fb, $epoch, $global, $options, $loog, $judge]
+    before.zip(after).each do |expected, actual|
+      assert_same(expected, actual)
+    end
+  end
+
   def test_follow_takes_as_value_equal_to_the_first_one
     assert_equal([7], followed_who('(and (exists foo) (as who assignee))'), 'The value of the query must win')
   end
@@ -151,6 +187,69 @@ class TestConclude < Fbe::Test
     assert_equal(42, f.bar)
   end
 
+  def test_consider_commits_each_matching_fact
+    [false, true].each do |decorated|
+      options = Judges::Options.new
+      fb = Factbase.new
+      fb = Fbe.fb(fb:, global: {}, options:, loog: Loog::NULL) if decorated
+      2.times { fb.insert.foo = 1 }
+      visited = []
+      Fbe.conclude(fb:, judge: 'x', loog: Loog::NULL, options:, global: {}, epoch: Time.now) do
+        quota_unaware
+        on('(and (exists foo) (absent bar) (as value foo))')
+        consider do |f|
+          visited << f.value
+          f.bar = f.value + 1
+        end
+      end
+      assert_equal([1, 1], visited)
+      assert_equal([2, 2], fb.query('(exists bar)').each.map(&:bar))
+    end
+  end
+
+  def test_consider_rolls_back_fact_writes
+    [false, true].each do |decorated|
+      options = Judges::Options.new
+      fb = Factbase.new
+      fb = Fbe.fb(fb:, global: {}, options:, loog: Loog::NULL) if decorated
+      2.times { fb.insert.foo = 1 }
+      visited = []
+      Fbe.conclude(fb:, judge: 'x', loog: Loog::NULL, options:, global: {}, epoch: Time.now) do
+        quota_unaware
+        on('(exists foo)')
+        consider do |f|
+          visited << f.foo
+          f.foo = 2
+          f.bar = 3
+          throw(:rollback)
+        end
+      end
+      assert_equal([1, 1], visited)
+      assert_equal([[1], [1]], fb.query('(exists foo)').each.map { |f| f['foo'] })
+      assert_equal(0, fb.query('(exists bar)').each.count)
+    end
+  end
+
+  def test_consider_rolls_back_fact_writes_on_exception
+    fb = Factbase.new
+    fb.insert.foo = 1
+    error =
+      assert_raises(RuntimeError) do
+        Fbe.conclude(fb:, judge: 'x', loog: Loog::NULL, options: Judges::Options.new, global: {}, epoch: Time.now) do
+          quota_unaware
+          on('(exists foo)')
+          consider do |f|
+            f.foo = 2
+            f.bar = 3
+            raise(RuntimeError, 'Abort consideration')
+          end
+        end
+      end
+    assert_equal('Abort consideration', error.message)
+    assert_equal([1], fb.query('(exists foo)').first['foo'])
+    assert_equal(0, fb.query('(exists bar)').each.count)
+  end
+
   def test_consider_visits_every_fact_once_when_block_recreates_it
     $epoch = Time.now
     fb = Factbase.new
@@ -235,6 +334,22 @@ class TestConclude < Fbe::Test
       end
     end
     assert_equal(1, fb.size)
+  end
+
+  def test_draws_when_unaware_of_an_expired_lifetime
+    fb = Factbase.new
+    fb.insert.foo = 42
+    options = Judges::Options.new('lifetime=1')
+    Fbe.conclude(fb:, judge: 'x', options:, global: {}, loog: Loog::NULL, epoch: Time.now - 60) do
+      quota_unaware
+      lifetime_unaware
+      on('(exists foo)')
+      draw do |n, prev|
+        n.sum = prev.foo
+        'A long enough description to satisfy the requirements of the draw.'
+      end
+    end
+    assert_equal(1, fb.query('(exists sum)').each.to_a.size)
   end
 
   def test_respects_timeout
