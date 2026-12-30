@@ -914,8 +914,8 @@ class Fbe::FakeOctokit # rubocop:disable Metrics/ClassLength
     { resources: { core:, search: { limit: 30, remaining: 30, reset:, used: 0 } }, rate: core }
   end
 
-  def search_commits(_query, _options = {})
-    {
+  def search_commits(query, _options = {})
+    found = {
       total_count: 3,
       incomplete_results: false,
       items: [
@@ -969,6 +969,16 @@ class Fbe::FakeOctokit # rubocop:disable Metrics/ClassLength
         }
       ]
     }
+    filters = {}
+    query.scan(/"[^"]*"|\S+/).each do |term|
+      match = term.match(/\A(author|committer):(?:"([^"]+)"|(\S+))\z/i)
+      next unless match
+      filters[match[1].downcase.to_sym] ||= match[2] || match[3]
+    end
+    found[:items].select! do |item|
+      filters.all? { |role, login| item.dig(role, :login).casecmp?(login) }
+    end
+    found.merge(total_count: found[:items].size)
   end
 
   def issue_timeline(_repo, _issue, _options = {})
