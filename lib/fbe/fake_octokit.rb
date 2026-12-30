@@ -648,19 +648,23 @@ class Fbe::FakeOctokit # rubocop:disable Metrics/ClassLength
         closed_at: Time.parse('2024-12-20'),
         merged_at: Time.parse('2024-12-20'),
         created_at: Time.parse('2024-09-20')
-      }.merge(fixture).merge(base: (fixture[:base] || {}).merge(repo: repository(repo)))
+      }.merge(fixture).merge(base: fixture[:base] || { repo: repository(repo) })
     end
   end
 
   # Lists pull requests for a repository.
   #
-  # @param [String] _repo Repository name (ignored in mock)
+  # @param [String, Integer] repo Repository receiving the pull requests
   # @param [Hash] options Query options, including +state:+ ('open', 'closed', or 'all'; defaults to 'open')
   # @return [Array<Hash>] Array of pull request hashes
   # @example
   #   client.pull_requests('octocat/Hello-World', state: 'open')
   #   # => [{:number=>95, :state=>"open", :title=>"#80: some title", ...}]
-  def pull_requests(_repo, options = {})
+  def pull_requests(repo, options = {})
+    project = repository(repo).to_attrs
+    project[:owner] = repository(project[:full_name])[:owner].to_attrs if repo.is_a?(Integer)
+    owner = project[:owner]
+    owner[:type] = 'Organization' if owner[:login] == 'zerocracy'
     [
       {
         id: 2_072_543_250,
@@ -684,11 +688,11 @@ class Fbe::FakeOctokit # rubocop:disable Metrics/ClassLength
           repo: repository('yegor256/repo')
         },
         base: {
-          label: 'zerocracy:master',
+          label: "#{owner[:login]}:master",
           ref: 'master',
           sha: '4643eb3c7a0ccb3c',
-          user: { login: 'zerocracy', id: 24_234_201, type: 'Organization' },
-          repo: repository('zerocracy/repo')
+          user: owner,
+          repo: project
         }
       },
       {
@@ -713,11 +717,11 @@ class Fbe::FakeOctokit # rubocop:disable Metrics/ClassLength
           repo: repository('yegor256/repo')
         },
         base: {
-          label: 'zerocracy:master',
+          label: "#{owner[:login]}:master",
           ref: 'master',
           sha: '5643eb3c7a0ccb3b',
-          user: { login: 'zerocracy', id: 24_234_201, type: 'Organization' },
-          repo: repository('zerocracy/repo')
+          user: owner,
+          repo: project
         }
       }
     ].select { |pull| options.fetch(:state, 'open') == 'all' || pull[:state] == options.fetch(:state, 'open') }
