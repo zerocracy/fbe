@@ -914,7 +914,12 @@ class Fbe::FakeOctokit # rubocop:disable Metrics/ClassLength
     { resources: { core:, search: { limit: 30, remaining: 30, reset:, used: 0 } }, rate: core }
   end
 
-  def search_commits(_query, _options = {})
+  def search_commits(query, _options = {})
+    slug = query[%r{(?:\A|\s)repo:([^\s/]+/[^\s/]+)(?=\s|\z)}i, 1]
+    repo = repository(slug || 'zerocracy/judges-action')
+    name = repo[:full_name].split('/').last
+    owner = repo[:owner].to_attrs
+    owner[:type] = 'Organization' if owner[:login] == 'zerocracy'
     {
       total_count: 3,
       incomplete_results: false,
@@ -931,8 +936,8 @@ class Fbe::FakeOctokit # rubocop:disable Metrics/ClassLength
           committer: { login: 'yegor256', id: 526_301, type: 'User', site_admin: false },
           parents: [{ sha: '60cff20bdb66' }],
           repository: {
-            id: 799_177_290, name: 'judges-action', full_name: 'zerocracy/judges-action',
-            owner: { login: 'zerocracy', id: 24_234_201, type: 'Organization', site_admin: false }
+            id: repo[:id], name:, full_name: repo[:full_name],
+            owner:
           }
         },
         {
@@ -947,8 +952,8 @@ class Fbe::FakeOctokit # rubocop:disable Metrics/ClassLength
           committer: { login: 'yegor257', id: 526_302, type: 'User', site_admin: false },
           parents: [{ sha: 'a04c15bb34fddbba' }],
           repository: {
-            id: 799_177_290, name: 'judges-action', full_name: 'zerocracy/judges-action',
-            owner: { login: 'zerocracy', id: 24_234_201, type: 'Organization', site_admin: false }
+            id: repo[:id], name:, full_name: repo[:full_name],
+            owner:
           }
         },
         {
@@ -963,8 +968,8 @@ class Fbe::FakeOctokit # rubocop:disable Metrics/ClassLength
           committer: { login: 'yegor258', id: 526_303, type: 'User', site_admin: false },
           parents: [{ sha: '18db84d469bb727' }],
           repository: {
-            id: 799_177_290, name: 'judges-action', full_name: 'zerocracy/judges-action',
-            owner: { login: 'zerocracy', id: 24_234_201, type: 'Organization', site_admin: false }
+            id: repo[:id], name:, full_name: repo[:full_name],
+            owner:
           }
         }
       ]
