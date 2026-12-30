@@ -10,7 +10,7 @@ require_relative 'fb'
 #
 # @param [Array] facts List of facts to kill
 # @param [Factbase] fb The factbase to use (defaults to Fbe.fb)
-# @raise [Fbe::Error] If facts is nil
+# @raise [Fbe::Error] If facts is nil or a selected identifier belongs to multiple facts
 def Fbe.kill_if(facts, fb: Fbe.fb, fid: '_id')
   raise(Fbe::Error, 'The facts are nil') if facts.nil?
   ids = []
@@ -24,7 +24,13 @@ def Fbe.kill_if(facts, fb: Fbe.fb, fid: '_id')
     ids << found.first
   end
   return 0 if ids.empty?
-  ids.each_slice(50).sum do |slice|
-    fb.query("(or #{slice.map { |id| "(eq #{fid} #{id})" }.join(' ')})").delete!
-  end
+  queries =
+    ids.each_slice(50).map do |slice|
+      query = fb.query("(or #{slice.map { |id| "(eq #{fid} #{id})" }.join(' ')})")
+      matches = query.each.map { |fact| fact[fid] }
+      duplicate = slice.find { |id| matches.count { |keys| keys.include?(id) } > 1 }
+      raise(Fbe::Error, "Multiple facts share #{fid} = #{duplicate}") if duplicate
+      query
+    end
+  queries.sum(&:delete!)
 end
