@@ -320,7 +320,7 @@ class Fbe::Iterate
           if @sorting
             values[repo] ||= @fb.query(@query).each(
               @fb, before: before[repo], repository: repo
-            ).filter_map { _1[@sorting]&.first }.tap(&:uniq!).sort_by do |v|
+            ).filter_map { projected(_1) }.tap(&:uniq!).sort_by do |v|
               [v.is_a?(Numeric) ? 'Numeric' : v.class.name, v]
             end.each
             begin
@@ -378,5 +378,13 @@ class Fbe::Iterate
         Fbe.overwrite(f, @label, latest[repo], fb: @fb)
       end
     end
+  end
+
+  private
+
+  def projected(fact)
+    vals = fact[@sorting]
+    return if vals.nil?
+    fact.public_methods.include?(@sorting.to_sym) ? vals.first : fact.public_send(@sorting)
   end
 end
