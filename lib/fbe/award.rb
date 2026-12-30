@@ -321,6 +321,9 @@ class Fbe::Award
         "_#{s.tr('_', '-')}_"
       when Integer, Float
         "**#{any}**"
+      when String
+        return any if %i[explain in aka].include?(@op)
+        any.inspect.gsub(/[\\`*_{}\[\]<>]/) { |char| "\\#{char}" }
       else
         any
       end
