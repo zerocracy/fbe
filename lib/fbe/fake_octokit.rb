@@ -759,14 +759,19 @@ class Fbe::FakeOctokit # rubocop:disable Metrics/ClassLength
     }
   end
 
-  def create_commit_comment(_repo, sha, text)
+  # Create a comment on the whole commit or at the supplied diff position.
+  #
+  # @return [Hash] Comment with a client-local ID and the requested location
+  def create_commit_comment(_repo, sha, text, path = nil, line = nil, position = nil, _options = {})
+    @sequence ||= 41
+    @sequence += 1
     {
       commit_id: sha,
-      id: 42,
+      id: @sequence,
       body: text,
-      path: 'something.txt',
-      line: 1,
-      position: 1
+      path:,
+      line:,
+      position:
     }
   end
 
