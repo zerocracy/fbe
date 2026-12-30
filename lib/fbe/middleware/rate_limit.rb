@@ -34,6 +34,7 @@ class Fbe::Middleware::RateLimit < Faraday::Middleware
     @searchleft = nil
     @used = nil
     @searchused = nil
+    @observations = {}
     @counter = 0
     @lock = Mutex.new
     @refresh = Mutex.new
@@ -120,23 +121,38 @@ class Fbe::Middleware::RateLimit < Faraday::Middleware
     end
   end
 
+  # A request can finish after another that GitHub counted later.
+  # Compare complete observations within each quota resource only.
+  def outdated?(headers, resource)
+    reset = Integer(headers['x-ratelimit-reset'], exception: false)
+    used = headers['x-ratelimit-used']
+    return false unless reset && used
+    current = [reset, Integer(used)]
+    prior = @observations[resource]
+    return true if prior && (current <=> prior).negative?
+    @observations[resource] = current
+    false
+  end
+
   # Syncs quota counters from real API response headers.
   #
   # When the response was served by Faraday::HttpCache from cache
   # (indicated by +http_cache_trace+ containing +:fresh+), the
   # +x-ratelimit-remaining+ header is stale, so we keep our
   # decremented count. When the API was actually contacted,
-  # the header is the truth, so we take it as is, even when it
-  # raises the counter after GitHub has reset the quota.
+  # we accept the latest observed usage, including a higher
+  # remaining count after GitHub has reset the quota.
   #
   # @param [Faraday::Env] response_env The response environment
   def sync(response_env, path = nil)
     return if response_env[:http_cache_trace]&.include?(:fresh)
     headers = response_env.response_headers
     return unless headers
+    search = path&.start_with?('/search/')
+    return if outdated?(headers, search ? :search : :core)
     used = headers['x-ratelimit-used']
     unless used.nil?
-      if path&.start_with?('/search/')
+      if search
         @searchused = Integer(used)
       else
         @used = Integer(used)
@@ -145,7 +161,7 @@ class Fbe::Middleware::RateLimit < Faraday::Middleware
     remaining = headers['x-ratelimit-remaining']
     return unless remaining
     count = Integer(remaining)
-    if path&.start_with?('/search/')
+    if search
       @searchleft = count
     else
       @remaining = count

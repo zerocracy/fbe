@@ -433,6 +433,54 @@ class RateLimitTest < Fbe::Test
     refute_nil(done, 'remaining count was not answered while the rate_limit request was in flight')
   end
 
+  def test_a_late_response_does_not_restore_spent_quota
+    gate = Queue.new
+    sent = Queue.new
+    headers = { 'X-RateLimit-Reset' => '1900000000', 'X-RateLimit-Used' => '4999', 'X-RateLimit-Remaining' => '1' }
+    stub_request(:get, 'https://api.github.com/rate_limit')
+      .to_return(body: '{"rate":{"remaining":2,"used":4998}}', headers: { 'Content-Type' => 'application/json' })
+    stub_request(:get, 'https://api.github.com/user').to_return do
+      sent << true
+      gate.pop(timeout: 5)
+      { status: 200, headers: }
+    end
+    stub_request(:get, 'https://api.github.com/repos/foo/bar')
+      .to_return(headers: headers.merge('X-RateLimit-Used' => '5000', 'X-RateLimit-Remaining' => '0'))
+    tracker = {}
+    conn = create_connection(tracker)
+    conn.get('/rate_limit')
+    late = Thread.new { conn.get('/user') }
+    sent.pop(timeout: 5)
+    conn.get('/repos/foo/bar')
+    gate << true
+    late.value
+    assert_equal(0, tracker[:rate_limit].remaining)
+    assert_equal(5000, conn.get('/rate_limit').body.dig('rate', 'used'))
+  end
+
+  def test_a_new_window_accepts_lower_usage_independently_for_each_resource
+    tracker = {}
+    conn = create_connection(tracker)
+    old = { 'X-RateLimit-Reset' => '1900000000', 'X-RateLimit-Used' => '5000', 'X-RateLimit-Remaining' => '0' }
+    fresh = { 'X-RateLimit-Reset' => '1900003600', 'X-RateLimit-Used' => '1', 'X-RateLimit-Remaining' => '4999' }
+    stub_request(:get, 'https://api.github.com/user').to_return({ headers: old }, { headers: fresh })
+    stub_request(:get, 'https://api.github.com/search/issues')
+      .to_return(headers: old.merge('X-RateLimit-Used' => '2', 'X-RateLimit-Remaining' => '28'))
+    conn.get('/user')
+    conn.get('/search/issues')
+    conn.get('/user')
+    assert_equal(4999, tracker[:rate_limit].remaining)
+    assert_equal(28, tracker[:rate_limit].remaining(:search))
+  end
+
+  def test_remaining_still_syncs_when_the_reset_header_is_unreadable
+    tracker = {}
+    headers = { 'X-RateLimit-Reset' => '', 'X-RateLimit-Used' => '4999', 'X-RateLimit-Remaining' => '1' }
+    stub_request(:get, 'https://api.github.com/user').to_return(headers:)
+    create_connection(tracker).get('/user')
+    assert_equal(1, tracker[:rate_limit].remaining)
+  end
+
   def test_syncs_core_remaining_from_response_header
     payload = { 'rate' => { 'limit' => 5000, 'remaining' => 4999, 'reset' => 1_672_531_200 } }
     stub_request(:get, 'https://api.github.com/rate_limit')
