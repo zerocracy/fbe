@@ -3,6 +3,7 @@
 # SPDX-FileCopyrightText: Copyright (c) 2024-2026 Zerocracy
 # SPDX-License-Identifier: MIT
 
+require 'factbase/term'
 require_relative '../fbe'
 require_relative 'fb'
 
@@ -34,7 +35,7 @@ def Fbe.delete(fact, *props, fb: Fbe.fb, id: '_id') # rubocop:disable Metrics/Cy
     before[k] = fact[k]
   end
   fb.txn do |fbt|
-    deleted = fbt.query("(eq #{id} #{i})").delete!
+    deleted = fbt.query(Factbase::Term.new(:eq, [id.to_sym, i])).delete!
     raise(Fbe::Error, "#{deleted} facts share #{id} = #{i}, cannot delete one of them") if deleted > 1
     c = fbt.insert
     f = c

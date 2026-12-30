@@ -222,4 +222,32 @@ class TestDelete < Fbe::Test
     assert_equal([1], fb.query('(eq _id 1)').each.first['foo'], 'the fact was changed')
     assert_equal(1, fb.size, 'the fact count changed')
   end
+
+  def test_deletes_with_string_id_containing_spaces_and_quotes
+    fb = Factbase.new
+    f = fb.insert
+    key = "a \"b\" 'c' \\ d\\"
+    f.key = key
+    f.foo = 1
+    f.bar = 2
+    Fbe.delete(f, 'bar', fb:, id: 'key')
+    after = fb.query(Factbase::Term.new(:eq, [:key, key])).each.first
+    refute_nil(after)
+    assert_nil(after['bar'])
+    assert_equal([1], after['foo'])
+  end
+
+  def test_deletes_with_time_id
+    fb = Factbase.new
+    f = fb.insert
+    at = Time.parse('2026-01-02 03:04:05 UTC')
+    f.at = at
+    f.foo = 1
+    f.bar = 2
+    Fbe.delete(f, 'foo', fb:, id: 'at')
+    after = fb.query(Factbase::Term.new(:eq, [:at, at])).each.first
+    refute_nil(after)
+    assert_nil(after['foo'])
+    assert_equal([2], after['bar'])
+  end
 end
