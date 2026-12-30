@@ -13,6 +13,24 @@ require_relative '../test__helper'
 # Copyright:: Copyright (c) 2024-2026 Zerocracy
 # License:: MIT
 class TestJustOne < Fbe::Test
+  def test_just_one_does_not_commit_a_rejected_fact_on_retry
+    fb = Factbase.new
+    fb.txn do |transaction|
+      assert_raises(ArgumentError) do
+        Fbe.just_one(fb: transaction) do |fact|
+          fact.issue = 172
+          fact.hash = 'abc'
+        end
+      end
+      Fbe.just_one(fb: transaction) do |fact|
+        fact.issue = 172
+        fact.commit = 'abc'
+      end
+    end
+    assert_equal(1, fb.size)
+    assert_equal('abc', fb.query('(eq issue 172)').each.first.commit)
+  end
+
   def test_finds_existing_values_with_backslashes
     ['tail\\', 'path\\to\\file', "slash\\'quote", 'slash\\"quote', "line\nbreak\\"].each do |value|
       fb = Fbe.fb(fb: Factbase.new, global: {}, options: Judges::Options.new, loog: Loog::NULL)

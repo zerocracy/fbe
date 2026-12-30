@@ -17,3 +17,16 @@ require_relative '../fbe'
 def Fbe.same?(fact, attrs)
   attrs.all? { |k, v| !v.is_a?(Time) || [fact[k.to_s]].flatten.include?(v) }
 end
+
+module Fbe
+  # Check all setters on a detached fact before touching the caller's factbase.
+  # Both helpers can run inside an existing transaction, which cannot be nested.
+  def self.insert(fb, attrs)
+    staged = Factbase.new.insert
+    attrs.each { |key, value| staged.public_send(:"#{key}=", value) }
+    fact = fb.insert
+    attrs.each { |key, value| fact.public_send(:"#{key}=", value) }
+    fact
+  end
+  private_class_method :insert
+end

@@ -87,7 +87,5 @@ def Fbe.if_absent(fb: Fbe.fb, always: false)
   q = "(and #{q})"
   before = fb.query(q).each(fb, params).find { |f| Fbe.same?(f, attrs) }
   return always ? before : nil if before
-  n = fb.insert
-  attrs.each { |k, v| n.public_send(:"#{k}=", v) }
-  n
+  insert(fb, attrs)
 end

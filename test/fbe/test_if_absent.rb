@@ -15,6 +15,18 @@ require_relative '../test__helper'
 # Copyright:: Copyright (c) 2024-2026 Zerocracy
 # License:: MIT
 class TestIfAbsent < Fbe::Test
+  def test_if_absent_does_not_leave_a_partial_fact_after_a_rejected_property
+    fb = Factbase.new
+    assert_raises(ArgumentError) do
+      Fbe.if_absent(fb:) do |fact|
+        fact.issue = 172
+        fact.hash = 'abc'
+      end
+    end
+    assert_equal(0, fb.size)
+    refute_nil(Fbe.if_absent(fb:) { |fact| fact.issue = 172 })
+  end
+
   def test_finds_existing_values_with_backslashes
     ['tail\\', 'path\\to\\file', "slash\\'quote", 'slash\\"quote', "line\nbreak\\"].each do |value|
       fb = Fbe.fb(fb: Factbase.new, global: {}, options: Judges::Options.new, loog: Loog::NULL)
