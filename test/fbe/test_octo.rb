@@ -928,6 +928,17 @@ class TestOcto < Fbe::Test
     end
   end
 
+  def test_fake_last_update_includes_the_closing_event
+    client = Fbe::FakeOctokit.new
+    [142, 143].each do |number|
+      item = client.issue('yegor256/test', number)
+      assert_equal('closed', item[:state])
+      assert_operator(item[:closed_at], :>=, item[:created_at])
+      assert_operator(item[:updated_at], :>=, item[:closed_at])
+    end
+    assert_nil(client.issue('yegor256/test', 144)[:closed_at])
+  end
+
   def test_fetch_fake_issue_and_pr
     o = Fbe.octo(loog: Loog::NULL, global: {}, options: Judges::Options.new({ 'testing' => true }))
     result = o.issue('yegor256/test', 142)
