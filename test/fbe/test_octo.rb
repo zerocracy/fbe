@@ -683,6 +683,31 @@ class TestOcto < Fbe::Test
     assert_requested(bad, times: 5)
   end
 
+  def test_retries_a_rest_get_after_a_request_timeout
+    stub_request(:get, 'https://api.github.com/rate_limit')
+      .to_return(body: '{}', headers: { 'X-RateLimit-Remaining' => '222' })
+    endpoint = 'https://api.github.com/repositories/42'
+    stub_request(:get, endpoint).to_return(status: 408).then
+      .to_return(body: '{"id":42}', headers: { 'Content-Type' => 'application/json' })
+    client = Fbe.octo(loog: Loog::NULL, global: {}, options: Judges::Options.new)
+    assert_equal(42, client.repository(42)[:id])
+    assert_requested(:get, endpoint, times: 2)
+  end
+
+  def test_request_timeouts_share_the_rest_retry_limit_and_do_not_replay_comments
+    stub_request(:get, 'https://api.github.com/rate_limit')
+      .to_return(body: '{}', headers: { 'X-RateLimit-Remaining' => '222' })
+    read = 'https://api.github.com/repositories/42'
+    post = 'https://api.github.com/repos/foo/bar/issues/21/comments'
+    stub_request(:get, read).to_return(status: 503).times(2).then.to_return(status: 408)
+    stub_request(:post, post).to_return(status: 408)
+    client = Fbe.octo(loog: Loog::NULL, global: {}, options: Judges::Options.new)
+    assert_raises(Octokit::ClientError) { client.repository(42) }
+    assert_requested(:get, read, times: 5)
+    assert_raises(Octokit::ClientError) { client.add_comment('foo/bar', 21, 'test') }
+    assert_requested(:post, post, times: 1)
+  end
+
   def test_retrying_on_too_many_requests
     WebMock.disable_net_connect!
     stub_request(:get, 'https://api.github.com/rate_limit').to_return(
