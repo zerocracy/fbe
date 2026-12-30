@@ -1178,6 +1178,18 @@ class TestOcto < Fbe::Test
     assert_operator(repos, :<, users, 'URLs should be sorted by request count (highest first)')
   end
 
+  def test_trace_distinguishes_nondefault_ports
+    loog = Loog::Buffer.new
+    stub_request(:get, 'https://api.github.com/rate_limit')
+      .to_return(body: '{"rate":{"remaining":4500}}', headers: { 'X-RateLimit-Remaining' => '4500' })
+    urls = %w[https://api.example:8443/status https://api.example:9443/status]
+    urls.each { |url| stub_request(:get, url).to_return(body: '{}', headers: { 'Content-Type' => 'application/json' }) }
+    client = Fbe.octo(loog:, global: {}, options: Judges::Options.new)
+    urls.each { |url| client.get(url) }
+    client.print_trace!(all: true)
+    urls.each { |url| assert_includes(loog.to_s, "#{url}: 1") }
+  end
+
   def test_prints_only_real_requests
     WebMock.disable_net_connect!
     stub_request(:get, 'https://api.github.com/rate_limit').to_return(
