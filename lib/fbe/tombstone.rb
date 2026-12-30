@@ -22,7 +22,7 @@ class Fbe::Tombstone
     @fid = fid
   end
 
-  # See all issues in the tombstone, as array of numbers.
+  # See each issue in the tombstone once, in first-seen order.
   # @param [String] where The place, e.g. "github"
   # @param [Integer] repo ID of repository
   # @return [Array<Integer>] IDs of issue
@@ -37,7 +37,7 @@ class Fbe::Tombstone
       a, b = ii.split('-').map { |i| Integer(i, 10) }
       b = a if b.nil?
       (a..b).to_a
-    end
+    end.tap(&:uniq!)
   end
 
   # Put it there.

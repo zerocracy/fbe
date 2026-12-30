@@ -69,6 +69,23 @@ class TestTombstone < Fbe::Test
     refute(ts.has?(where, 42, 22))
   end
 
+  def test_lists_each_issue_once_before_an_overlapping_tombstone_is_rewritten
+    fb = Factbase.new
+    fact = fb.insert
+    fact._id = 1
+    fact.what = 'tombstone'
+    fact.where = 'github'
+    fact.repository = 42
+    ranges = %w[4-4 4-5 5-6 5-5 4-6 10-11 10]
+    ranges.each { |range| fact.issues = range }
+    tombstone = Fbe::Tombstone.new(fb:)
+    expected = [4, 5, 6, 10, 11]
+    assert_equal(expected, tombstone.issues('github', 42))
+    assert_equal(ranges, fact['issues'])
+    tombstone.bury!('github', 42, 5)
+    assert_equal(expected, tombstone.issues('github', 42))
+  end
+
   def test_merge_complex_ranges
     where = 'github'
     repo = 42
