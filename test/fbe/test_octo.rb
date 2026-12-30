@@ -764,6 +764,17 @@ class TestOcto < Fbe::Test
     assert_predicate(o, :off_quota?)
   end
 
+  def test_fake_checks_follow_the_repository_id_used_by_iteration
+    client = Fbe.octo(loog: Loog::NULL, global: {}, options: Judges::Options.new({ 'testing' => true }))
+    sha = 'f2ca1bb6c7e907d06'
+    %w[zerocracy/baza zerocracy/judges-action].each do |name|
+      checks = client.check_runs_for_ref(client.repo_id_by_name(name), sha)
+      assert_equal(client.check_runs_for_ref(name, sha), checks)
+    end
+    assert_equal(7, client.check_runs_for_ref(1439, sha)[:total_count])
+    assert_empty(client.check_runs_for_ref(810, sha)[:check_runs])
+  end
+
   def test_fetches_fake_check_runs_for_ref
     WebMock.disable_net_connect!
     o = Fbe.octo(loog: Loog::NULL, global: {}, options: Judges::Options.new({ 'testing' => true }))
