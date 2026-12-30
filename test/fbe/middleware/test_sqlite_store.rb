@@ -216,6 +216,22 @@ class SqliteStoreTest < Fbe::Test
     end
   end
 
+  def test_reopening_keeps_the_last_key_read_in_a_busy_second
+    with_tmpfile('burst.db') do |path|
+      store = Fbe::Middleware::SqliteStore.new(path, 'v1')
+      value = SecureRandom.alphanumeric(8192)
+      start = Time.utc(2025, 1, 1)
+      Time.stub(:now, start) { store.write('hot', value) }
+      Time.stub(:now, start + 0.2) { 50.times { |idx| store.write("cold-#{idx}", value) } }
+      Time.stub(:now, start + 0.8) { store.read('hot') }
+      store.close
+      reopened = Fbe::Middleware::SqliteStore.new(path, 'v1', maxsize: File.size(path) - 32_768)
+      assert_equal(value, reopened.read('hot'))
+      assert_operator(reopened.all.size, :<, 51)
+      reopened.close
+    end
+  end
+
   def test_shrink_cache_if_too_large # rubocop:disable Minitest/MultipleAssertions
     with_tmpfile('large.db') do |f|
       Fbe::Middleware::SqliteStore.new(f, '0.0.1', loog: fake_loog).then do |store|
