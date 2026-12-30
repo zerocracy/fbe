@@ -19,7 +19,7 @@ class TestCopy < Fbe::Test
     source.foo = 42
     target = fb.insert
     target._id = 2
-    Fbe.copy(source, target)
+    assert_nil(Fbe.copy(source, target))
     assert_equal(2, target._id)
     assert_equal([2], target['_id'])
     assert_equal(42, target.foo)
@@ -34,12 +34,11 @@ class TestCopy < Fbe::Test
     source.foo = 42
     source.foo = 43
     target = fb.insert
-    copied = Fbe.copy(source, target)
+    assert_nil(Fbe.copy(source, target))
     assert_nil(target['_id'])
     assert_nil(target['_time'])
     assert_equal([42, 43], target['foo'])
     assert_equal([1], source['_id'])
-    assert_equal(2, copied)
   end
 
   def test_preserves_identity_with_custom_exceptions
@@ -50,12 +49,11 @@ class TestCopy < Fbe::Test
     source.foo = 42
     source.bar = 43
     target = fb.insert
-    copied = Fbe.copy(source, target, except: [:foo])
+    assert_nil(Fbe.copy(source, target, except: [:foo]))
     assert_nil(target['_id'])
     assert_nil(target['_time'])
     assert_nil(target['foo'])
     assert_equal([43], target['bar'])
-    assert_equal(1, copied)
   end
 
   def test_with_except
