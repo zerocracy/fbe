@@ -1701,8 +1701,8 @@ class Fbe::FakeOctokit # rubocop:disable Metrics/ClassLength
     }
   end
 
-  def tree(_repo, _tree_sha, _options = {})
-    {
+  def tree(_repo, tree_sha, options = {})
+    root = {
       sha: '492072971ad3c8644a191f62426bd3',
       tree: [
         {
@@ -1769,6 +1769,18 @@ class Fbe::FakeOctokit # rubocop:disable Metrics/ClassLength
       ],
       truncated: false
     }
+    directory = root[:tree].find { |entry| entry[:type] == 'tree' && entry[:sha] == tree_sha }
+    return root unless directory
+    prefix = "#{directory[:path]}/"
+    recursive = options.key?(:recursive) || options.key?('recursive')
+    children =
+      root[:tree].filter_map do |entry|
+        next unless entry[:path].start_with?(prefix)
+        path = entry[:path].delete_prefix(prefix)
+        next if !recursive && path.include?('/')
+        entry.merge(path:)
+      end
+    root.merge(sha: tree_sha, tree: children)
   end
 
   def contributors(_repo, _anon = nil, _options = {})
