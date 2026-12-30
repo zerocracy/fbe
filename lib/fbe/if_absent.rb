@@ -79,7 +79,7 @@ def Fbe.if_absent(fb: Fbe.fb, always: false)
       when String
         params[k] = v
         "$#{k}"
-      when Time then v.utc.iso8601
+      when Time then v.getutc.iso8601
       else v.to_s
       end
     "(eq #{k} #{vv})"

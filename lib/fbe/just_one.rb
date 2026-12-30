@@ -58,7 +58,7 @@ def Fbe.just_one(fb: Fbe.fb)
       params[k] = v
       vv = "$#{k}"
     elsif v.is_a?(Time)
-      vv = v.utc.iso8601
+      vv = v.getutc.iso8601
     end
     "(eq #{k} #{vv})"
   end.join(' ')
