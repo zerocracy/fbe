@@ -80,12 +80,12 @@ class Fbe::Middleware::RateLimit < Faraday::Middleware
     return @lock.synchronize { Faraday::Response.new(response_env(env, @cached)) } unless stale
     response = @app.call(env)
     @lock.synchronize do
-      @cached = response
       @remaining = extract_remaining_count(response)
       @searchleft = extract_search_remaining_count(response)
       @used = consumed(response)
       @searchused = consumed(response, :search)
       @counter = 0
+      @cached = Faraday::Response.new(response_env(env, response))
     end
     response
   end

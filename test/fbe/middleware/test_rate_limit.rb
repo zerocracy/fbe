@@ -490,6 +490,23 @@ class RateLimitTest < Fbe::Test
     assert_equal(25, response.body['resources']['search']['remaining'])
   end
 
+  def test_keeps_the_first_quota_response_independent_from_the_cache
+    payload = { 'rate' => { 'limit' => 5000, 'remaining' => 1000 } }
+    stub_request(:get, 'https://api.github.com/rate_limit')
+      .to_return(
+        status: 200, body: payload.to_json,
+        headers: { 'Content-Type' => 'application/json', 'X-RateLimit-Remaining' => '999' }
+      )
+    conn = create_connection
+    first = conn.get('/rate_limit')
+    assert_equal('999', first.headers['X-RateLimit-Remaining'])
+    first.body['rate']['limit'] = 1
+    first.headers['Content-Type'] = 'text/plain'
+    cached = conn.get('/rate_limit')
+    assert_equal([5000, 'application/json'], [cached.body['rate']['limit'], cached.headers['Content-Type']])
+    assert_requested(:get, 'https://api.github.com/rate_limit', times: 1)
+  end
+
   def test_cached_body_is_not_leaked_to_callers
     payload = {
       'rate' => { 'limit' => 5000, 'remaining' => 4999, 'reset' => 1_672_531_200 },
