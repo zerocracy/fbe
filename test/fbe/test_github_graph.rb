@@ -275,6 +275,31 @@ class TestGitHubGraph < Fbe::Test
     assert_equal(1, result.count)
   end
 
+  def test_reads_the_continuation_once_for_overlapping_threads
+    thread = {
+      'id' => 'T1', 'isResolved' => true,
+      'comments' => {
+        'nodes' => [{ 'id' => 'C1' }],
+        'pageInfo' => { 'hasNextPage' => true, 'endCursor' => 'c1' }
+      }
+    }
+    first = { 'nodes' => [thread], 'pageInfo' => { 'hasNextPage' => true, 'endCursor' => 't1' } }
+    last = { 'nodes' => [thread.dup, { 'id' => 'T2', 'isResolved' => true }], 'pageInfo' => { 'hasNextPage' => false } }
+    pages = [first, last].map { |page| { 'repository' => { 'pullRequest' => { 'reviewThreads' => page } } } }
+    extra = { 'node' => { 'comments' => { 'nodes' => [{ 'id' => 'C2' }], 'pageInfo' => { 'hasNextPage' => false } } } }
+    calls = []
+    graph = Fbe::Graph.new(token: 'fake')
+    fetch =
+      lambda do |query|
+        calls << query
+        pages.shift || extra
+      end
+    result = graph.stub(:query, fetch) { graph.resolved_conversations('foo', 'bar', 42) }
+    assert_equal(%w[T1 T2], result.map { |entry| entry['id'] })
+    assert_equal(%w[C1 C2], result.first.dig('comments', 'nodes').map { |entry| entry['id'] })
+    assert_equal(1, calls.count { |q| q.include?('comments(after:') })
+  end
+
   def test_paginates_review_threads_and_comments
     pages = [
       {

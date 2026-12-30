@@ -128,7 +128,9 @@ class Fbe::Graph # rubocop:disable Metrics/ClassLength
       break unless page.dig('pageInfo', 'hasNextPage')
       cursor = page.dig('pageInfo', 'endCursor')
     end
-    threads.filter_map { |thread| with_comments(thread) if thread['isResolved'] }
+    threads.select! { |thread| thread['isResolved'] }
+    threads.uniq! { |thread| thread['id'] || thread.object_id }
+    threads.map { |thread| with_comments(thread) }
   end
 
   # Gets the total number of commits in a branch.
