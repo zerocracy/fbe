@@ -15,6 +15,12 @@ class TestFbe < Fbe::Test
     refute_nil(Fbe::VERSION)
   end
 
+  def test_version_survives_a_host_constant
+    script = "VERSION = 'application'; require ARGV.fetch(0); print Fbe::VERSION"
+    args = [{ 'RUBYOPT' => nil }, Gem.ruby, '--disable-gems', '-e', script, File.expand_path('../lib/fbe', __dir__)]
+    assert_equal(Fbe::VERSION, IO.popen(args, &:read))
+  end
+
   def test_error_is_not_a_runtime_error
     assert_kind_of(StandardError, Fbe::Error.new)
     refute_kind_of(RuntimeError, Fbe::Error.new)
