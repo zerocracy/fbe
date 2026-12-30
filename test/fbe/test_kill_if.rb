@@ -103,4 +103,47 @@ class TestKillIf < Fbe::Test
     end
     refute(called, 'block is called for nil facts')
   end
+
+  def test_deletes_facts_with_string_fid_containing_spaces_and_quotes
+    fb = Factbase.new
+    keys = ["a \"b\" 'c' \\ d\\", 'plain key', 'trailing\\']
+    keys.each do |key|
+      f = fb.insert
+      f.key = key
+      f.keep = 0
+    end
+    survivor = fb.insert
+    survivor.key = 'stay alive'
+    survivor.keep = 1
+    targets = fb.query('(eq keep 0)').each.to_a
+    assert_equal(3, Fbe.kill_if(targets, fb:, fid: 'key'))
+    assert_equal(1, fb.size)
+    assert_equal(['stay alive'], fb.query('(always)').each.first['key'])
+  end
+
+  def test_deletes_single_fact_with_time_fid
+    fb = Factbase.new
+    at = Time.parse('2026-01-02 03:04:05 UTC')
+    first = fb.insert
+    first.at = at
+    second = fb.insert
+    second.at = at + 10
+    assert_equal(1, Fbe.kill_if([first], fb:, fid: 'at'))
+    assert_equal(1, fb.size)
+    assert_equal([at + 10], fb.query('(always)').each.first['at'])
+  end
+
+  def test_deletes_more_than_one_slice_of_string_fids
+    fb = Factbase.new
+    60.times do |i|
+      f = fb.insert
+      f.key = "item #{i} 'q'"
+      f.bye = 1
+    end
+    fb.insert.key = 'keep me'
+    targets = fb.query('(eq bye 1)').each.to_a
+    assert_equal(60, Fbe.kill_if(targets, fb:, fid: 'key'))
+    assert_equal(1, fb.size)
+    assert_equal(['keep me'], fb.query('(always)').each.first['key'])
+  end
 end
