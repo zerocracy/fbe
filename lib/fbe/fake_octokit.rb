@@ -1045,9 +1045,10 @@ class Fbe::FakeOctokit # rubocop:disable Metrics/ClassLength
 
   def repository_events(repo, _options = {}) # rubocop:disable Metrics/MethodLength
     time = Time.now
+    prefix = name_to_number(repo) * 1000
     [
       {
-        id: '123',
+        id: (prefix + 123).to_s,
         type: 'PushEvent',
         repo: {
           id: name_to_number(repo),
@@ -1069,7 +1070,7 @@ class Fbe::FakeOctokit # rubocop:disable Metrics/ClassLength
         public: true
       },
       {
-        id: '124',
+        id: (prefix + 124).to_s,
         type: 'IssuesEvent',
         repo: {
           id: name_to_number(repo),
@@ -1091,7 +1092,7 @@ class Fbe::FakeOctokit # rubocop:disable Metrics/ClassLength
         public: true
       },
       {
-        id: '125',
+        id: (prefix + 125).to_s,
         type: 'IssuesEvent',
         repo: {
           id: name_to_number(repo),
@@ -1113,7 +1114,7 @@ class Fbe::FakeOctokit # rubocop:disable Metrics/ClassLength
         public: true
       },
       {
-        id: '42',
+        id: (prefix + 42).to_s,
         created_at: time - 240,
         actor: { id: 42 },
         type: 'PullRequestEvent',
@@ -1146,7 +1147,7 @@ class Fbe::FakeOctokit # rubocop:disable Metrics/ClassLength
         }
       },
       {
-        id: '43',
+        id: (prefix + 43).to_s,
         created_at: time - 180,
         actor: { id: 42 },
         type: 'PullRequestEvent',
