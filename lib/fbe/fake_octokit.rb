@@ -592,6 +592,8 @@ class Fbe::FakeOctokit # rubocop:disable Metrics/ClassLength
         id: 42,
         number:,
         user: { id: 421, login: 'user' },
+        base: { ref: 'master', repo: repository(repo) },
+        head: { ref: number.to_s, sha: '6dcb09b5b57875f334f61aebed695e2e4193db5e' },
         created_at: Time.parse('2024-08-20 15:35:30 UTC'),
         additions: 12,
         deletions: 5

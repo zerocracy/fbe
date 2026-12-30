@@ -1006,6 +1006,15 @@ class TestOcto < Fbe::Test
     end
   end
 
+  def test_fake_pull_request_has_both_branches_for_number_twenty_nine
+    client = Fbe.octo(loog: Loog::NULL, global: {}, options: Judges::Options.new({ 'testing' => true }))
+    repo = 'octocat/project'
+    pull = client.pull_request(repo, 29)
+    assert_equal('29', pull.dig(:head, :ref))
+    assert_equal('master', pull.dig(:base, :ref))
+    assert_equal(repo, pull.dig(:base, :repo, :full_name))
+  end
+
   def test_fake_pull_request_base_repo_matches_requested_repo
     o = Fbe.octo(loog: Loog::NULL, global: {}, options: Judges::Options.new({ 'testing' => true }))
     [42, 95, 100, 172].each do |number|
