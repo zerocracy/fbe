@@ -773,7 +773,7 @@ class Fbe::FakeOctokit # rubocop:disable Metrics/ClassLength
   # Searches issues and pull requests.
   #
   # Every item carries +state+, +closed_at+ and +user+, the way GitHub answers:
-  # +closed_at+ is set only when the query asks for +closed:+ or +is:closed+,
+  # +closed_at+ is set for merged pulls or when the query asks for +closed:+ or +is:closed+,
   # and every item of a +type:pr+ query has a +pull_request+ object.
   #
   # @param [String] query The search query
@@ -850,9 +850,10 @@ class Fbe::FakeOctokit # rubocop:disable Metrics/ClassLength
     closed = query.include?('closed:') || query.include?('is:closed')
     found.merge(
       items: found[:items].map do |i|
+        finished = i.dig(:pull_request, :merged_at) || (Time.parse('2024-08-24 19:00:00 UTC') if closed)
         item = {
-          state: closed ? 'closed' : 'open',
-          closed_at: (i.dig(:pull_request, :merged_at) || Time.parse('2024-08-24 19:00:00 UTC') if closed),
+          state: finished ? 'closed' : 'open',
+          closed_at: finished,
           user: { login: 'yegor256', id: 526_301, type: 'User' }
         }.merge(i)
         item[:pull_request] ||= { merged_at: nil } if query.include?('type:pr')
