@@ -222,7 +222,11 @@ class Fbe::Middleware::SqliteStore
   def init! # rubocop:disable Metrics/AbcSize
     SQLite3::Database.new(@path).tap do |d| # rubocop:disable Metrics/BlockLength
       d.transaction do |t|
-        t.execute('CREATE TABLE IF NOT EXISTS cache(key TEXT UNIQUE NOT NULL, value TEXT);')
+        t.execute(<<~SQL)
+          CREATE TABLE IF NOT EXISTS cache(
+            key TEXT UNIQUE NOT NULL, value TEXT, touched_at TEXT NOT NULL, created_at TEXT NOT NULL
+          );
+        SQL
         t.execute('CREATE INDEX IF NOT EXISTS cache_key_idx ON cache(key);')
         t.execute('CREATE TABLE IF NOT EXISTS meta(key TEXT UNIQUE NOT NULL, value TEXT);')
         t.execute('CREATE INDEX IF NOT EXISTS meta_key_idx ON meta(key);')
@@ -241,7 +245,6 @@ class Fbe::Middleware::SqliteStore
           t.execute('INSERT INTO cache SELECT * FROM cache_old;')
           t.execute('DROP TABLE cache_old;')
           t.execute('CREATE INDEX IF NOT EXISTS cache_key_idx ON cache(key);')
-          t.execute('CREATE INDEX IF NOT EXISTS cache_touched_at_idx ON cache(touched_at);')
         end
         d.execute('VACUUM;')
       end
@@ -258,11 +261,11 @@ class Fbe::Middleware::SqliteStore
           t.execute('INSERT INTO cache SELECT * FROM cache_old;')
           t.execute('DROP TABLE cache_old;')
           t.execute('CREATE INDEX IF NOT EXISTS cache_key_idx ON cache(key);')
-          t.execute('CREATE INDEX IF NOT EXISTS cache_touched_at_idx ON cache(touched_at);')
-          t.execute('CREATE INDEX IF NOT EXISTS cache_created_at_idx ON cache(created_at);')
         end
         d.execute('VACUUM;')
       end
+      d.execute('CREATE INDEX IF NOT EXISTS cache_touched_at_idx ON cache(touched_at);')
+      d.execute('CREATE INDEX IF NOT EXISTS cache_created_at_idx ON cache(created_at);')
       found = d.execute("SELECT value FROM meta WHERE key = 'version' LIMIT 1;").dig(0, 0)
       if found != @version
         @loog.info("Version mismatch in SQLite cache: stored '#{found}' != current '#{@version}', cleaning up")
