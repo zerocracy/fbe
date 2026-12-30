@@ -34,7 +34,7 @@ def Fbe.copy(source, target, except: [])
     next unless target[k].nil?
     next if except.include?(k)
     source[k].each do |v|
-      target.public_send(:"#{k}=", v)
+      target.public_send(:"#{k}=", v.dup)
       copied += 1
     end
   end

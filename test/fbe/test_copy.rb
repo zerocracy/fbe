@@ -42,6 +42,22 @@ class TestCopy < Fbe::Test
     assert_equal(2, copied)
   end
 
+  def test_copies_mutable_values_independently
+    fb = Factbase.new
+    source = fb.insert
+    source.tags = +'red'
+    source.tags = +'blue'
+    source.created = Time.utc(2026, 5, 1)
+    target = fb.insert
+    Fbe.copy(source, target)
+    target.tags.replace('green')
+    source['tags'].last.replace('pink')
+    target.created.localtime('+02:00')
+    assert_equal(%w[red pink], source['tags'])
+    assert_equal(%w[green blue], target['tags'])
+    assert_predicate(source.created, :utc?)
+  end
+
   def test_preserves_identity_with_custom_exceptions
     fb = Factbase.new
     source = fb.insert
