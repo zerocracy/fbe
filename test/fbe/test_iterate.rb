@@ -275,6 +275,28 @@ class TestIterate < Fbe::Test
     assert_equal('The "repeats" must be an Integer, while Float provided', error.message)
   end
 
+  def test_refuses_non_cursor_properties
+    opts = Judges::Options.new(['repositories=foo/bar', 'testing=true'])
+    fb = Fbe.fb(fb: Factbase.new, global: {}, options: opts, loog: Loog::NULL)
+    %w[when why details award].each do |label|
+      called = false
+      error =
+        assert_raises(Fbe::Error) do
+          Fbe.iterate(fb:, loog: Loog::NULL, global: {}, options: opts) do
+            as(label)
+            by('(plus 1 1)')
+            over do |_, value|
+              called = true
+              value
+            end
+          end
+        end
+      assert_includes(error.message, label)
+      refute(called)
+      assert_equal(0, fb.size)
+    end
+  end
+
   def test_rejects_wrong_label_type
     error = assert_raises(Fbe::Error) { fresh_iterator.as(:marker) }
     assert_equal('Label must be a String, while Symbol provided', error.message)
