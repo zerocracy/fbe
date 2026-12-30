@@ -14,6 +14,15 @@ require_relative '../test__helper'
 # Copyright:: Copyright (c) 2024-2026 Zerocracy
 # License:: MIT
 class TestPmp < Fbe::Test
+  def test_property_values_can_be_serialized_across_pmp_lookups
+    fb = Factbase.new
+    options = Judges::Options.new
+    first = Fbe.pmp(fb:, global: {}, options:, loog: Loog::NULL).hr.days_to_reward
+    second = Fbe.pmp(fb:, global: {}, options:, loog: Loog::NULL).hr.anger
+    assert_same(first.class, second.class)
+    refute_empty(Marshal.dump(first))
+  end
+
   def test_defaults
     $fb = Factbase.new
     $global = {}

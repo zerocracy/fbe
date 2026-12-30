@@ -9,6 +9,19 @@ require 'others'
 require_relative '../fbe'
 require_relative 'fb'
 
+# A PMP property value together with its XML metadata.
+class Fbe::PmpValue < SimpleDelegator
+  attr_reader :default, :type, :memo, :value
+
+  def initialize(value, default, type, memo)
+    super(value)
+    @value = value
+    @default = default
+    @type = type
+    @memo = memo
+  end
+end
+
 # Takes configuration parameter from the "PMP" fact.
 #
 # The factbase may have a few facts with the +what+ set to +pmp+ (stands for the
@@ -33,7 +46,7 @@ require_relative 'fb'
 # Custom areas (not defined in +assets/pmp.xml+) are also supported. When
 # accessing a property through a custom area, the returned value is read
 # directly from the factbase without XML defaults or type coercion. The
-# returned +Pmpv+ object will have +nil+ for +default+, +type+, and +memo+.
+# returned {Fbe::PmpValue} object will have +nil+ for +default+, +type+, and +memo+.
 # The +areas+ method lists both XML defaults and areas declared in PMP facts,
 # without duplicates.
 #
@@ -57,7 +70,7 @@ require_relative 'fb'
 #
 #   # Read custom property (nil default/type/memo)
 #   val = Fbe.pmp.my_custom.my_prop
-def Fbe.pmp(fb: Fbe.fb, global: $global, options: $options, loog: $loog) # rubocop:disable Metrics/AbcSize, Metrics/CyclomaticComplexity, Metrics/MethodLength, Metrics/PerceivedComplexity
+def Fbe.pmp(fb: Fbe.fb, global: $global, options: $options, loog: $loog) # rubocop:disable Metrics/AbcSize, Metrics/CyclomaticComplexity, Metrics/PerceivedComplexity
   raise(Fbe::Error, 'The fb is nil') if fb.nil?
   raise(Fbe::Error, 'The $global is not set') if global.nil?
   raise(Fbe::Error, 'The $options is not set') if options.nil?
@@ -66,17 +79,6 @@ def Fbe.pmp(fb: Fbe.fb, global: $global, options: $options, loog: $loog) # ruboc
   xml =
     global[:mutex].synchronize do
       global[:pmp_xml] ||= Nokogiri::XML(File.read(File.join(__dir__, '../../assets/pmp.xml')))
-    end
-  pmpv =
-    Class.new(SimpleDelegator) do
-      attr_reader :default, :type, :memo, :value # rubocop:disable Layout/EmptyLinesAroundAttributeAccessor
-      def initialize(value, default, type, memo)
-        super(value)
-        @value = value
-        @default = default
-        @type = type
-        @memo = memo
-      end
     end
   whole =
     lambda do |value|
@@ -104,7 +106,7 @@ def Fbe.pmp(fb: Fbe.fb, global: $global, options: $options, loog: $loog) # ruboc
             param = args2.first.to_s
             result = owner.call(area, param)&.[](param)&.first
             raise(Fbe::Error, "There is no '#{param}' property in the '#{area}' area") if result.nil?
-            pmpv.new(result, nil, nil, nil)
+            Fbe::PmpValue.new(result, nil, nil, nil)
           end
         end.new
       else
@@ -158,7 +160,7 @@ def Fbe.pmp(fb: Fbe.fb, global: $global, options: $options, loog: $loog) # ruboc
                 )
               end
             next result if type == 'bool'
-            pmpv.new(result, default, type, memo)
+            Fbe::PmpValue.new(result, default, type, memo)
           end
         end.new
       end
