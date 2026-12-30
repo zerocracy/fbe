@@ -12,6 +12,25 @@ require_relative '../test__helper'
 # Copyright:: Copyright (c) 2024-2026 Zerocracy
 # License:: MIT
 class TestTombstone < Fbe::Test
+  def test_issue_ranges_cannot_double_as_the_tombstone_id
+    fb = Factbase.new
+    ['issues', :issues].each do |fid|
+      error = assert_raises(Fbe::Error) { Fbe::Tombstone.new(fb:, fid:).bury!('github', 42, 7) }
+      assert_includes(error.message, 'issues')
+      assert_equal(0, fb.size)
+    end
+  end
+
+  def test_a_separate_custom_identifier_survives_a_range_merge
+    fb = Factbase.new
+    tombstone = Fbe::Tombstone.new(fb:, fid: 'marker_id')
+    tombstone.bury!('github', 42, 7)
+    id = fb.query('(exists marker_id)').each.first.marker_id
+    tombstone.bury!('github', 42, 8)
+    assert_equal(id, fb.query('(exists marker_id)').each.first.marker_id)
+    assert_equal([7, 8], tombstone.issues('github', 42))
+  end
+
   def test_simple
     fb = Factbase.new
     ts = Fbe::Tombstone.new(fb:)
