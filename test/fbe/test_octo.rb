@@ -58,6 +58,19 @@ class TestOcto < Fbe::Test
     assert_equal('User', o.user(42)[:type])
   end
 
+  def test_fake_events_resolve_a_numeric_repository
+    client = Fbe.octo(loog: Loog::NULL, global: {}, options: Judges::Options.new({ 'testing' => true }))
+    [1439, 810].each do |id|
+      events = client.repository_events(id)
+      project = client.repository(id)
+      expected = [id, project[:full_name], project[:url]]
+      repos = events.map { |item| item[:repo] }
+      repos.concat(events.filter_map { |item| item.dig(:payload, :pull_request, :base, :repo) })
+      assert_equal([expected] * repos.size, repos.map { |r| [r[:id], r[:name], r[:url]] })
+    end
+    assert_raises(Octokit::NotFound) { client.repository_events(404_123) }
+  end
+
   def test_fake_events_have_one_repo_shape
     events = Fbe::FakeOctokit.new.repository_events('yegor256/judges')
     events.each do |e|
