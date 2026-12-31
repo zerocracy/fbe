@@ -89,6 +89,20 @@ class TestOcto < Fbe::Test
     assert_operator(Time.now, :>=, times.max, "an event of #{repo} is dated in the future (seed: #{seed})")
   end
 
+  def test_reads_the_actual_simulated_merge
+    fake = Fbe::FakeOctokit.new
+    repo = 'zerocracy/test'
+    sha = fake.pull_request(repo, 172).dig(:base, :sha)
+    event = fake.repository_events(repo).find { |item| item.dig(:payload, :pull_request, :base, :sha) == sha }
+    Time.stub(:now, event[:created_at] + 3600) do
+      pull = fake.pull_request(repo, 172)
+      assert_equal(
+        [event[:created_at], event[:created_at], event.dig(:actor, :id)],
+        [pull[:closed_at], pull[:merged_at], pull.dig(:merged_by, :id)]
+      )
+    end
+  end
+
   def test_fake_events_grow_older_as_ids_shrink_through_octo
     seed = Random.new_seed
     repo = "yegor256/#{'щ' * Random.new(seed).rand(1..80)}"
