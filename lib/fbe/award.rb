@@ -74,9 +74,9 @@ class Fbe::Award
     #
     # @return [String] The term as a string in S-expression format
     # @example
-    #   term.to_s #=> "(give (times loc 5) 'for LoC')"
+    #   term.to_s #=> '(give (times loc 5) "for LoC")'
     def to_s
-      "(#{@op} #{@operands.join(' ')})"
+      "(#{@op} #{@operands.map { |o| o.is_a?(String) ? o.inspect : o.to_s }.join(' ')})"
     end
 
     # Indicates whether the term is static.
@@ -507,9 +507,22 @@ class Fbe::Award
         line.gsub(/\$\{([^}]*)\}/) do |_x|
           k = Regexp.last_match[1].to_sym
           raise(Fbe::Error, "Undefined variable '#{k}' used in bylaw text: #{line}") unless @vars.key?(k)
-          "**#{@vars[k]}**"
+          "**#{plain(@vars[k])}**"
         end
       @lines << line
+    end
+
+    # Renders a number the way a reader expects it, with no ".0" tail.
+    #
+    # @param [Object] value The value of a variable
+    # @return [Object] The value, with a whole Float turned into an Integer
+    # @example
+    #   bylaw = Fbe::Award::Bylaw.new
+    #   bylaw.plain(1.0) #=> 1
+    def plain(value)
+      return value unless value.is_a?(Float)
+      return value unless (value % 1).zero?
+      Integer(value)
     end
 
     # Registers a variable with its value for substitution in lines.
@@ -529,10 +542,10 @@ class Fbe::Award
     # @return [String] The bylaw formatted as Markdown text
     # @example
     #   bylaw = Fbe::Award::Bylaw.new
-    #   bylaw.intro("This bylaw determines rewards for code contributions")
+    #   bylaw.intro("This bylaw rewards code contributions")
     #   bylaw.line("award **50** points")
     #   bylaw.markdown
-    #   #=> "This bylaw determines rewards for code contributions. Just award **50** points."
+    #   #=> "This bylaw rewards code contributions. Here is how it's calculated: Just award **50** points."
     def markdown
       pars = []
       pars << "#{@intro}." unless @intro.strip.empty?
