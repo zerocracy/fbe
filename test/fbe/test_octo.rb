@@ -1275,9 +1275,39 @@ class TestOcto < Fbe::Test
     loog = Loog::Buffer.new
     octo = Fbe.octo(loog:, global: {}, options: Judges::Options.new)
     octo.user(456)
-    octo.print_trace!
+    octo.print_trace!(all: true)
     output = loog.to_s
-    assert_includes(output, 'GitHub API trace')
+    assert_includes(output, '/user/456: 1')
+    octo.print_trace!(all: true)
+    printed = loog.to_s.delete_prefix(output)
+    assert_includes(printed, 'GitHub API trace is empty')
+    refute_includes(printed, '/user/456')
+  end
+
+  {
+    integer_maxsize: [{ 'sqlite_cache_maxsize' => 10_000_000 }, 10_000_000, 100_000],
+    integer_maxvsize: [{ 'sqlite_cache_maxvsize' => 50_000 }, 100_000_000, 50_000],
+    numeric_strings: [{ 'sqlite_cache_maxsize' => '10000000', 'sqlite_cache_maxvsize' => '50000' }, 10_000_000, 50_000],
+    filesize_strings: [{ 'sqlite_cache_maxsize' => '10M', 'sqlite_cache_maxvsize' => '50K' }, 10_000_000, 50_000],
+    defaults: [{}, 100_000_000, 100_000]
+  }.each do |name, (sizes, maxsize, maxvsize)|
+    define_method("test_sqlite_cache_sizes_with_#{name}") do
+      Dir.mktmpdir do |dir|
+        options = Judges::Options.new(sizes.merge('sqlite_cache' => File.join(dir, 'cache.db'), 'github_token' => ''))
+        constructor = Fbe::Middleware::SqliteStore.method(:new)
+        store = nil
+        factory =
+          lambda do |*args, **kwargs|
+            assert_equal(maxsize, kwargs[:maxsize])
+            assert_equal(maxvsize, kwargs[:maxvsize])
+            store = constructor.call(*args, **kwargs)
+          end
+        Fbe::Middleware::SqliteStore.stub(:new, factory) do
+          refute_nil(Fbe.octo(loog: Loog::NULL, global: {}, options:))
+        end
+        refute_nil(store, 'SQLite cache must be configured')
+      end
+    end
   end
 
   def test_works_via_sqlite_store
@@ -1618,10 +1648,22 @@ class TestOcto < Fbe::Test
 
   def test_fake_pull_requests
     o = Fbe.octo(loog: Loog::NULL, global: {}, options: Judges::Options.new({ 'testing' => true }))
-    prs = o.pull_requests('yegor256/test')
+    prs = o.pull_requests('yegor256/test', state: 'all')
     assert_equal(2, prs.size)
     assert_equal(100, prs[0][:number])
     assert_equal(95, prs[1][:number])
+  end
+
+  def test_fake_pull_requests_default_to_open
+    o = Fbe::FakeOctokit.new
+    assert_equal([95], o.pull_requests('foo/bar').map { |p| p[:number] })
+  end
+
+  def test_fake_pull_requests_filter_by_state
+    o = Fbe::FakeOctokit.new
+    assert_equal([95], o.pull_requests('foo/bar', state: 'open').map { |p| p[:number] })
+    assert_equal([100], o.pull_requests('foo/bar', state: 'closed').map { |p| p[:number] })
+    assert_equal([100, 95], o.pull_requests('foo/bar', state: 'all').map { |p| p[:number] })
   end
 
   def test_fake_pull_request_reviews
@@ -1633,7 +1675,7 @@ class TestOcto < Fbe::Test
 
   def test_fake_pull_request_matches_the_list
     o = Fbe.octo(loog: Loog::NULL, global: {}, options: Judges::Options.new({ 'testing' => true }))
-    o.pull_requests('yegor256/test').each do |listed|
+    o.pull_requests('yegor256/test', state: 'all').each do |listed|
       fetched = o.pull_request('yegor256/test', listed[:number])
       assert_equal(listed[:id], fetched[:id])
       assert_equal(listed[:state], fetched[:state])
@@ -1750,9 +1792,11 @@ class TestOcto < Fbe::Test
   def test_fake_repository_events_order_dont_depend_on_repo
     seed = Random.new_seed
     rand = Random.new(seed)
-    one = Fbe::FakeOctokit.new.repository_events("a/#{rand.rand(1_000_000)}", {}).map { _1[:id] }
-    two = Fbe::FakeOctokit.new.repository_events("ы/#{'д' * rand.rand(1..50)}", {}).map { _1[:id] }
-    assert_equal(one, two, "events of two repos come in different order (seed: #{seed})")
+    one = Fbe::FakeOctokit.new.repository_events("a/#{rand.rand(1_000_000)}", {})
+    two = Fbe::FakeOctokit.new.repository_events("ы/#{'д' * rand.rand(1..50)}", {})
+    shape = ->(events) { events.map { |event| [event[:type], event[:payload][:action]] } }
+    assert_equal(shape.call(one), shape.call(two), "event order differs by repository (seed: #{seed})")
+    assert_empty(one.map { _1[:id] } & two.map { _1[:id] }, "two repositories share an event ID (seed: #{seed})")
   end
 
   def test_fake_repository_events_keep_order_between_calls
@@ -1840,6 +1884,12 @@ class TestOcto < Fbe::Test
     assert(o.remove_organization_membership('zerocracy', 'yegor256'))
   end
 
+  def test_milestone_state_excludes_open_milestones_from_a_closed_listing
+    client = Fbe::FakeOctokit.new
+    assert_empty(client.list_milestones('foo/bar', state: 'closed'))
+    assert_equal([1, 2], client.list_milestones('foo/bar', state: 'open').map(&:number))
+  end
+
   def test_fake_removal_is_visible_to_the_same_client_only
     client = Fbe::FakeOctokit.new
     options = { user: 'YEGOR256' }.freeze
@@ -1876,6 +1926,44 @@ class TestOcto < Fbe::Test
     result = o.repository_workflow_runs('yegor256/test')
     assert_equal(2, result[:total_count])
     result[:workflow_runs].each { |run| assert_equal('completed', run[:status]) }
+  end
+
+  def test_run_window_filters_the_count_before_paging
+    client = Fbe::FakeOctokit.new
+    client.define_singleton_method(:random_time) { Time.utc(2026, 1, 8, 12) }
+    empty = client.repository_workflow_runs('foo/bar', created: '2026-01-01..2026-01-07', per_page: 1)
+    assert_equal(0, empty.total_count)
+    assert_empty(empty.workflow_runs)
+    window = '2026-01-07T12:00:00Z..2026-01-09T12:00:00Z'
+    first = client.repository_workflow_runs('foo/bar', created: window, per_page: 1)
+    second = client.repository_workflow_runs('foo/bar', created: window, per_page: 1, page: 2)
+    assert_equal(2, first.total_count)
+    assert_equal([10_438_531_072], first.workflow_runs.map(&:id))
+    assert_equal([10_438_531_073], second.workflow_runs.map(&:id))
+  end
+
+  def test_run_window_honors_day_and_timestamp_boundaries
+    client = Fbe::FakeOctokit.new
+    client.define_singleton_method(:random_time) { Time.utc(2026, 1, 8, 12) }
+    %w[2026-01-08 >=2026-01-08 2026-01-08..* *..2026-01-08].each do |created|
+      assert_equal(2, client.repository_workflow_runs('foo/bar', created:).total_count, created)
+    end
+    %w[>2026-01-08 <2026-01-08T12:00:00Z].each do |created|
+      assert_equal(0, client.repository_workflow_runs('foo/bar', created:).total_count, created)
+    end
+  end
+
+  def test_run_window_keeps_creation_dates_stable_between_pages
+    client = Fbe::FakeOctokit.new
+    clock = Time.utc(2026, 1, 8, 12)
+    client.define_singleton_method(:random_time) { clock }
+    first = client.repository_workflow_runs('foo/bar', created: '2026-01-08', per_page: 1)
+    clock += 86_400
+    second = client.repository_workflow_runs('foo/bar', created: '2026-01-08', per_page: 1, page: 2)
+    assert_equal(2, first.total_count)
+    assert_equal(first.total_count, second.total_count)
+    assert_equal([10_438_531_073], second.workflow_runs.map(&:id))
+    assert_equal(first.workflow_runs.first.created_at, client.workflow_run('foo/bar', 10_438_531_072).created_at)
   end
 
   def test_fake_workflow_run_always_has_status
