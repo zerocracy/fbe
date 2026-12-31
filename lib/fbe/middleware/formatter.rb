@@ -74,12 +74,13 @@ class Fbe::Middleware::Formatter < Faraday::Logging::Formatter
     http = http.dup
     http.request_body = encoded(http.request_body)
     http.response_body = encoded(http.response_body)
-    type = http.response_headers['content-type'].to_s.partition(';').first.strip.downcase
+    type = http.response_headers&.[]('content-type').to_s.partition(';').first.strip.downcase
     if http.status == 403 && type.match?(%r{\A(?:application/json|[^/]+/[^/]+\+json)\z})
       msg =
         begin
-          parsed = JSON.parse(http.response_body)
-          parsed['message'] if parsed.is_a?(Hash)
+          body = http.response_body
+          parsed = body.is_a?(Hash) ? body : JSON.parse(body)
+          parsed.fetch('message') { parsed[:message] } if parsed.is_a?(Hash)
         rescue JSON::ParserError, TypeError
           nil
         end
