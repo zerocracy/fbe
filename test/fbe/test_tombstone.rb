@@ -142,6 +142,13 @@ class TestTombstone < Fbe::Test
     refute(ts.has?('github', 43, []))
   end
 
+  def test_empty_bury_does_not_create_a_tombstone
+    fb = Factbase.new
+    ts = Fbe::Tombstone.new(fb:)
+    ts.bury!('github', 42, [])
+    assert_equal(0, fb.size)
+  end
+
   def test_cannot_bury_string_member
     seed = Random.new_seed
     member = "ж#{Random.new(seed).rand(1..10_000)}"
@@ -188,6 +195,21 @@ class TestTombstone < Fbe::Test
     assert_raises(Fbe::Error, "negative member #{member} is checked, seed is #{seed}") do
       tombstone.has?('github', 42, [member])
     end
+  end
+
+  def test_refuses_arguments_of_wrong_types
+    ts = Fbe::Tombstone.new(fb: Factbase.new)
+    where = 'The type of "where" is not String'
+    repo = 'The type of "repo" is not Integer'
+    issue = 'The type of "issue" is neither Integer nor Array'
+    assert_equal(where, assert_raises(Fbe::Error) { ts.issues(:github, 42) }.message)
+    assert_equal(where, assert_raises(Fbe::Error) { ts.bury!(:github, 42, 7) }.message)
+    assert_equal(where, assert_raises(Fbe::Error) { ts.has?(:github, 42, 7) }.message)
+    assert_equal(repo, assert_raises(Fbe::Error) { ts.issues('github', '42') }.message)
+    assert_equal(repo, assert_raises(Fbe::Error) { ts.bury!('github', '42', 7) }.message)
+    assert_equal(repo, assert_raises(Fbe::Error) { ts.has?('github', '42', 7) }.message)
+    assert_equal(issue, assert_raises(Fbe::Error) { ts.bury!('github', 42, '7') }.message)
+    assert_equal(issue, assert_raises(Fbe::Error) { ts.has?('github', 42, '7') }.message)
   end
 
   def test_dont_touch_factbase_when_member_is_invalid

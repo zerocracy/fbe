@@ -93,8 +93,9 @@ class Fbe::Middleware::SqliteStore
     begin
       JSON.parse(Zlib::Inflate.inflate(value))
     rescue Zlib::Error, JSON::ParserError, TypeError => e
-      @loog.info("Failed to decode cached value for key: #{key}, error: #{e.message}, the key will be deleted")
-      delete(key)
+      @loog.info("Failed to decode cached value for key: #{key}, error: #{e.message}, discarding the broken value")
+      perform { |t| t.execute('DELETE FROM cache WHERE key = ? AND value = ?;', [key, value]) }
+      nil
     end
   end
 
@@ -131,18 +132,16 @@ class Fbe::Middleware::SqliteStore
       headers = resp['response_headers'] if resp.is_a?(Hash)
       if headers.is_a?(Hash)
         header = headers.keys.find { |h| h.casecmp?('cache-control') } || 'cache-control'
-        control = headers[header].to_s.strip.split(/\s*,\s*/).reject { |d| d.empty? || d.casecmp?('no-cache') }
-        control << "max-age=#{@minage}" if control.none? { |d| d.match?(/\A(max-age|s-maxage)=/i) }
-        control = control.join(', ')
-        %w[max-age s-maxage].each do |key|
-          matched = control.scan(/#{key}=(\d+)/i).first&.first
-          age = matched.nil? ? nil : Integer(matched, 10)
-          if age
-            age = [age, @minage].max
-            control = control.sub(/(#{key})=\d+/i) { "#{Regexp.last_match(1)}=#{age}" }
-          end
+        control = headers[header].to_s.scan(/(?:[^,"]|"(?:[^"\\]|\\.)*")+/).map(&:strip)
+        control.reject! { |directive| directive.empty? || directive.casecmp?('no-cache') }
+        control << "max-age=#{@minage}" if control.none? { |directive| directive.match?(/\A(max-age|s-maxage)=/i) }
+        control.map! do |directive|
+          match = directive.match(/\A(max-age|s-maxage)=(?:"([0-9]+)"|([0-9]+))\z/i)
+          next directive unless match
+          age = Integer(match[2] || match[3], 10)
+          "#{match[1]}=#{[age, @minage].max}"
         end
-        headers[header] = control
+        headers[header] = control.join(', ')
         value = value.dup
         value[0] = value[0].dup
         value[0][1] = JSON.dump(resp)
@@ -167,7 +166,7 @@ class Fbe::Middleware::SqliteStore
       t.execute('DELETE FROM cache;')
       t.execute("UPDATE meta SET value = ? WHERE key = 'version';", [@version])
     end
-    @db.execute('VACUUM;')
+    @mutex.synchronize { @db&.execute('VACUUM;') }
   end
 
   # Get all entries from the cache, in the form they are stored in, which
@@ -180,8 +179,10 @@ class Fbe::Middleware::SqliteStore
   # Close the database connection explicitly.
   # @return [nil]
   def close
-    @db&.close
-    @db = nil
+    @mutex.synchronize do
+      @db&.close
+      @db = nil
+    end
   end
 
   private
@@ -190,9 +191,9 @@ class Fbe::Middleware::SqliteStore
     return [] if @disabled
     @mutex.synchronize do
       @db ||= open!
+      return [] if @disabled
+      @db.transaction(&)
     end
-    return [] if @disabled
-    @db.transaction(&)
   end
 
   # Opens the database, discarding and recreating an unusable cache file once.

@@ -46,6 +46,34 @@ class SqliteStoreTest < Fbe::Test
     end
   end
 
+  def test_serializes_transactions_from_concurrent_threads
+    with_tmpfile do |f|
+      store = Fbe::Middleware::SqliteStore.new(f, '0.0.0', loog: fake_loog)
+      state = { active: 0, overlap: false }
+      guard = Mutex.new
+      database = Object.new
+      database.define_singleton_method(:transaction) do |&block|
+        guard.synchronize do
+          state[:overlap] = true if state[:active].positive?
+          state[:active] += 1
+        end
+        sleep(0.02)
+        block.call
+      ensure
+        guard.synchronize { state[:active] -= 1 }
+      end
+      store.instance_variable_set(:@db, database)
+      threads =
+        Array.new(2) do
+          Thread.new do
+            store.__send__(:perform) { sleep(0.02) }
+          end
+        end
+      threads.each(&:value)
+      refute(state[:overlap])
+    end
+  end
+
   def test_returns_empty_list
     with_tmpfile('b.db') do |f|
       store = Fbe::Middleware::SqliteStore.new(f, '0.0.0', loog: fake_loog)
@@ -82,6 +110,15 @@ class SqliteStoreTest < Fbe::Test
     end
   end
 
+  def test_opens_a_cache_smaller_than_an_empty_database
+    with_tmpfile('tiny.db') do |f|
+      Fbe::Middleware::SqliteStore.new(f, '0.0.1', loog: fake_loog, maxsize: 1).write('k', 'v')
+      loog = Loog::Buffer.new
+      Fbe::Middleware::SqliteStore.new(f, '0.0.1', loog:, maxsize: 1).read('k')
+      assert_includes(loog.to_s, 'nothing left to delete', loog.to_s)
+    end
+  end
+
   def test_not_db_file
     with_tmpfile do |f|
       File.binwrite(f, Array.new(20) { rand(0..255) }.pack('C*'))
@@ -101,11 +138,13 @@ class SqliteStoreTest < Fbe::Test
 
   def test_disables_itself_when_the_file_stays_unusable
     with_tmpfile do |f|
-      store = Fbe::Middleware::SqliteStore.new(f, '0.0.0', loog: fake_loog)
+      loog = Loog::Buffer.new
+      store = Fbe::Middleware::SqliteStore.new(f, '0.0.0', loog:)
       SQLite3::Database.stub(:new, ->(*_args) { raise(SQLite3::CantOpenException, 'always broken') }) do
         assert_nil(store.read('my_key'))
         store.write('my_key', 'my_value')
         assert_nil(store.read('my_key'))
+        assert_equal(1, loog.to_s.scan('disabling the cache').size)
       end
     end
   end
@@ -148,7 +187,46 @@ class SqliteStoreTest < Fbe::Test
       Fbe::Middleware::SqliteStore.new(f, '0.0.2', loog: fake_loog).then do |store|
         assert_nil(store.read('kkk1'))
         assert_nil(store.read('kkk2'))
+        store.write('fresh', 'keep')
+        store.close
       end
+      assert_equal('keep', Fbe::Middleware::SqliteStore.new(f, '0.0.2').read('fresh'))
+    end
+  end
+
+  def test_clear_restores_the_calling_stores_version
+    with_tmpfile do |f|
+      current = Fbe::Middleware::SqliteStore.new(f, '2')
+      current.write('fresh', 'first')
+      previous = Fbe::Middleware::SqliteStore.new(f, '1')
+      previous.write('old', 'prior')
+      previous.close
+      current.clear
+      current.write('fresh', 'keep')
+      current.close
+      assert_equal('keep', Fbe::Middleware::SqliteStore.new(f, '2').read('fresh'))
+    end
+  end
+
+  def test_default_value_limit_accepts_exactly_ten_kilobytes_of_json
+    with_tmpfile do |f|
+      store = Fbe::Middleware::SqliteStore.new(f, '1')
+      value = 'x' * (Integer(Filesize.from('10Kb')) - JSON.dump('').bytesize)
+      store.write('k', value)
+      assert_equal(value, store.read('k'))
+      store.write('k', "#{value}x")
+      assert_nil(store.read('k'))
+    end
+  end
+
+  def test_deletes_an_entry_when_json_parse_raises_a_type_error
+    with_tmpfile do |f|
+      store = Fbe::Middleware::SqliteStore.new(f, '1')
+      store.write('broken', 'value')
+      JSON.stub(:parse, ->(_value) { raise(TypeError) }) do
+        assert_nil(store.read('broken'))
+      end
+      assert_empty(store.all)
     end
   end
 
@@ -199,11 +277,13 @@ class SqliteStoreTest < Fbe::Test
         end
       end
       assert_operator(File.size(f), :>, limit)
-      Fbe::Middleware::SqliteStore.new(f, '0.0.1', loog: fake_loog, maxsize: limit).then do |store|
+      loog = Loog::Buffer.new
+      Fbe::Middleware::SqliteStore.new(f, '0.0.1', loog:, maxsize: limit).then do |store|
         assert_equal('aa', store.read('a'))
         assert_nil(store.read('b'))
         assert_equal('cc', store.read('c'))
         assert_operator(File.size(f), :<=, limit)
+        assert_match(/Deleted [1-9]\d* old cache entries/, loog.to_s)
       end
     end
   end
@@ -245,6 +325,26 @@ class SqliteStoreTest < Fbe::Test
           end
         end
       end
+    end
+  end
+
+  def test_bad_read_preserves_a_replacement_written_during_decoding
+    with_tmpfile('shared.db') do |path|
+      reader = Fbe::Middleware::SqliteStore.new(path, '1.0')
+      writer = Fbe::Middleware::SqliteStore.new(path, '1.0')
+      reader.write('k', 'old')
+      SQLite3::Database.open(path) { |db| db.execute("UPDATE cache SET value = 'invalid' WHERE key = 'k'") }
+      inflate = Zlib::Inflate.method(:inflate)
+      replacement =
+        lambda do |bytes|
+          writer.write('k', 'fresh')
+          inflate.call(bytes)
+        end
+      Zlib::Inflate.stub(:inflate, replacement) { assert_nil(reader.read('k')) }
+      assert_equal('fresh', reader.read('k'))
+    ensure
+      reader&.close
+      writer&.close
     end
   end
 
@@ -400,6 +500,24 @@ class SqliteStoreTest < Fbe::Test
     end
   end
 
+  def test_keeps_a_key_written_again_before_its_ttl_expired
+    with_tmpfile('c.db') do |f|
+      now = Time.now
+      Time.stub(:now, now) do
+        Fbe::Middleware::SqliteStore.new(f, '0.0.1', loog: fake_loog, ttl: 24).write('test1', 'value1')
+      end
+      Time.stub(:now, now + (20 * 60 * 60)) do
+        Fbe::Middleware::SqliteStore.new(f, '0.0.1', loog: fake_loog, ttl: 24).write('test1', 'value2')
+      end
+      Time.stub(:now, now + (30 * 60 * 60)) do
+        assert_equal(
+          'value2', Fbe::Middleware::SqliteStore.new(f, '0.0.1', loog: fake_loog, ttl: 24).read('test1'),
+          'a key written again is dropped by the age of its first write'
+        )
+      end
+    end
+  end
+
   def test_set_correct_cache_min_age
     with_tmpfile('c.db') do |f|
       s = Fbe::Middleware::SqliteStore.new(f, '0.0.1', loog: fake_loog, cache_min_age: nil)
@@ -495,6 +613,29 @@ class SqliteStoreTest < Fbe::Test
         'public, max-age=1555, s-maxage=1555',
         JSON.parse(store.read('test2')[0][1]).dig('response_headers', 'cache-control')
       )
+    end
+  end
+
+  def test_quoted_cache_age_obeys_the_configured_minimum
+    with_tmpfile('quoted.db') do |file|
+      store = Fbe::Middleware::SqliteStore.new(file, '0.0.1', loog: fake_loog, cache_min_age: 300)
+      control = 'public, max-age="3", S-MAXAGE="450", example="12"'
+      store.write('quoted', faraday_value(resp: { 'response_headers' => { 'cache-control' => control } }))
+      saved = JSON.parse(store.read('quoted')[0][1]).dig('response_headers', 'cache-control')
+      assert_equal('public, max-age=300, S-MAXAGE=450, example="12"', saved)
+      store.close
+    end
+  end
+
+  def test_quoted_cache_age_preserves_extensions_before_either_age_directive
+    with_tmpfile('extensions.db') do |file|
+      store = Fbe::Middleware::SqliteStore.new(file, '0.0.1', loog: fake_loog, cache_min_age: 300)
+      extensions = 'x-max-age=17, x-s-maxage=19, example="left, max-age=11, right"'
+      control = "#{extensions}, max-age=\"3\", s-maxage=\"4\""
+      store.write('quoted', faraday_value(resp: { 'response_headers' => { 'cache-control' => control } }))
+      saved = JSON.parse(store.read('quoted')[0][1]).dig('response_headers', 'cache-control')
+      assert_equal("#{extensions}, max-age=300, s-maxage=300", saved)
+      store.close
     end
   end
 
