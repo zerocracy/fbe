@@ -1935,6 +1935,12 @@ class TestOcto < Fbe::Test
     assert_equal(first.workflow_runs.first.created_at, client.workflow_run('foo/bar', 10_438_531_072).created_at)
   end
 
+  def test_fake_shellcheck_workflow_uses_push_event
+    client = Fbe::FakeOctokit.new
+    assert_equal('push', client.workflow_run('zerocracy/fbe', 10_438_531_077)[:event])
+    assert_equal('pull_request', client.workflow_run('zerocracy/fbe', 10_438_531_076)[:event])
+  end
+
   def test_fake_workflow_run_always_has_status
     o = Fbe.octo(loog: Loog::NULL, global: {}, options: Judges::Options.new({ 'testing' => true }))
     [10_438_531_072, 10_438_531_077, 999].each do |id|
