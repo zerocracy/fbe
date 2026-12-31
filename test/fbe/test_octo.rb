@@ -127,6 +127,18 @@ class TestOcto < Fbe::Test
     assert_raises(Fbe::Error) { o.user_name_by_id(42) }
   end
 
+  def test_repo_id_by_name_raises_on_forbidden
+    WebMock.disable_net_connect!
+    stub_request(:get, 'https://api.github.com/rate_limit').to_return(
+      { body: '{}', headers: { 'X-RateLimit-Remaining' => '222' } }
+    )
+    o = Fbe.octo(loog: Loog::NULL, global: {}, options: Judges::Options.new)
+    stub_request(:get, 'https://api.github.com/repos/foo/bar').to_return(
+      status: 403, body: '{}', headers: { 'Content-Type' => 'application/json' }
+    )
+    assert_raises(Fbe::Error) { o.repo_id_by_name('foo/bar') }
+  end
+
   def test_user_name_by_id_raises_on_not_found
     WebMock.disable_net_connect!
     stub_request(:get, 'https://api.github.com/rate_limit').to_return(
@@ -457,6 +469,16 @@ class TestOcto < Fbe::Test
     )
   end
 
+  def test_off_quota_when_quota_probe_times_out
+    WebMock.disable_net_connect!
+    stub_request(:get, 'https://api.github.com/rate_limit').to_raise(Faraday::TimeoutError.new('execution expired'))
+    o = Fbe.octo(loog: Loog::NULL, global: {}, options: Judges::Options.new({ 'github_token' => '' }))
+    assert(
+      o.off_quota?(threshold: 50, resource: :core),
+      'a timeout of the rate_limit probe is not reported as off-quota'
+    )
+  end
+
   def test_off_quota_search_when_quota_probe_cannot_connect
     WebMock.disable_net_connect!
     stub_request(:get, 'https://api.github.com/rate_limit').to_raise(Faraday::ConnectionFailed.new('socket is closed'))
@@ -598,6 +620,37 @@ class TestOcto < Fbe::Test
     o.user('yegor256')
   end
 
+  def test_sends_the_token_from_the_option
+    WebMock.disable_net_connect!
+    stub_request(:get, 'https://api.github.com/rate_limit').to_return(
+      { body: '{}', headers: { 'X-RateLimit-Remaining' => '222' } }
+    )
+    stub = stub_request(:get, 'https://api.github.com/repositories/42')
+      .with(headers: { 'Authorization' => 'token secret-of-option' })
+      .to_return(body: '{}', headers: { 'Content-Type' => 'application/json' })
+    o = Fbe.octo(loog: Loog::NULL, global: {}, options: Judges::Options.new({ 'github_token' => 'secret-of-option' }))
+    o.repository(42)
+    assert_requested(stub)
+  end
+
+  def test_sends_the_token_from_the_environment
+    WebMock.disable_net_connect!
+    stub_request(:get, 'https://api.github.com/rate_limit').to_return(
+      { body: '{}', headers: { 'X-RateLimit-Remaining' => '222' } }
+    )
+    stub = stub_request(:get, 'https://api.github.com/repositories/42')
+      .with(headers: { 'Authorization' => 'token secret-of-env' })
+      .to_return(body: '{}', headers: { 'Content-Type' => 'application/json' })
+    before = ENV.fetch('GITHUB_TOKEN', nil)
+    ENV['GITHUB_TOKEN'] = 'secret-of-env'
+    begin
+      Fbe.octo(loog: Loog::NULL, global: {}, options: Judges::Options.new).repository(42)
+    ensure
+      ENV['GITHUB_TOKEN'] = before
+    end
+    assert_requested(stub)
+  end
+
   def test_retrying_on_server_errors
     WebMock.disable_net_connect!
     stub_request(:get, 'https://api.github.com/rate_limit').to_return(
@@ -612,6 +665,22 @@ class TestOcto < Fbe::Test
         .to_return(body: '{}', headers: { 'Content-Type' => 'application/json' })
       o.repository(code)
     end
+  end
+
+  def test_retries_a_failed_get_four_times
+    WebMock.disable_net_connect!
+    stub_request(:get, 'https://api.github.com/rate_limit').to_return(
+      { body: '{}', headers: { 'X-RateLimit-Remaining' => '222' } }
+    )
+    o = Fbe.octo(loog: Loog::NULL, global: {}, options: Judges::Options.new)
+    ok = stub_request(:get, 'https://api.github.com/repositories/77')
+      .to_return(status: 503).times(4)
+      .then.to_return(body: '{}', headers: { 'Content-Type' => 'application/json' })
+    o.repository(77)
+    assert_requested(ok, times: 5)
+    bad = stub_request(:get, 'https://api.github.com/repositories/78').to_return(status: 503)
+    assert_raises(Octokit::ServiceUnavailable) { o.repository(78) }
+    assert_requested(bad, times: 5)
   end
 
   def test_retrying_on_too_many_requests
@@ -1056,6 +1125,24 @@ class TestOcto < Fbe::Test
     assert_operator(shown + skipped, :>=, total)
   end
 
+  def test_print_trace_when_quota_can_not_be_read
+    loog = Loog::Buffer.new
+    WebMock.disable_net_connect!
+    stub_request(:get, 'https://api.github.com/rate_limit').to_return(
+      body: '{"rate":{"remaining":222}}', headers: { 'X-RateLimit-Remaining' => '222' }
+    )
+    stub_request(:get, 'https://api.github.com/repos/foo/bar').to_return(
+      body: '{"id":456,"full_name":"foo/bar"}', headers: { 'X-RateLimit-Remaining' => '220' }
+    )
+    octo = Fbe.octo(loog:, global: {}, options: Judges::Options.new)
+    octo.repository('foo/bar')
+    octo.instance_variable_get(:@origin).define_singleton_method(:rate_limit!) do
+      raise(Faraday::ConnectionFailed, 'GitHub is down')
+    end
+    octo.print_trace!(all: true)
+    assert_includes(loog.to_s, 'quota unknown')
+  end
+
   def test_print_trace
     loog = Loog::Buffer.new
     WebMock.disable_net_connect!
@@ -1188,9 +1275,39 @@ class TestOcto < Fbe::Test
     loog = Loog::Buffer.new
     octo = Fbe.octo(loog:, global: {}, options: Judges::Options.new)
     octo.user(456)
-    octo.print_trace!
+    octo.print_trace!(all: true)
     output = loog.to_s
-    assert_includes(output, 'GitHub API trace')
+    assert_includes(output, '/user/456: 1')
+    octo.print_trace!(all: true)
+    printed = loog.to_s.delete_prefix(output)
+    assert_includes(printed, 'GitHub API trace is empty')
+    refute_includes(printed, '/user/456')
+  end
+
+  {
+    integer_maxsize: [{ 'sqlite_cache_maxsize' => 10_000_000 }, 10_000_000, 100_000],
+    integer_maxvsize: [{ 'sqlite_cache_maxvsize' => 50_000 }, 100_000_000, 50_000],
+    numeric_strings: [{ 'sqlite_cache_maxsize' => '10000000', 'sqlite_cache_maxvsize' => '50000' }, 10_000_000, 50_000],
+    filesize_strings: [{ 'sqlite_cache_maxsize' => '10M', 'sqlite_cache_maxvsize' => '50K' }, 10_000_000, 50_000],
+    defaults: [{}, 100_000_000, 100_000]
+  }.each do |name, (sizes, maxsize, maxvsize)|
+    define_method("test_sqlite_cache_sizes_with_#{name}") do
+      Dir.mktmpdir do |dir|
+        options = Judges::Options.new(sizes.merge('sqlite_cache' => File.join(dir, 'cache.db'), 'github_token' => ''))
+        constructor = Fbe::Middleware::SqliteStore.method(:new)
+        store = nil
+        factory =
+          lambda do |*args, **kwargs|
+            assert_equal(maxsize, kwargs[:maxsize])
+            assert_equal(maxvsize, kwargs[:maxvsize])
+            store = constructor.call(*args, **kwargs)
+          end
+        Fbe::Middleware::SqliteStore.stub(:new, factory) do
+          refute_nil(Fbe.octo(loog: Loog::NULL, global: {}, options:))
+        end
+        refute_nil(store, 'SQLite cache must be configured')
+      end
+    end
   end
 
   def test_works_via_sqlite_store
@@ -1472,6 +1589,15 @@ class TestOcto < Fbe::Test
     assert_equal('foo/bar', r['full_name'])
   end
 
+  def test_fake_resources_keep_the_agent_of_their_client
+    first = Fbe::FakeOctokit.new
+    second = Fbe::FakeOctokit.new
+    events = first.repository_events('foo/bar')
+    assert_same(events.first._agent, events.last._agent)
+    assert_same(events.first._agent, first.repository('foo/bar')._agent)
+    refute_same(events.first._agent, second.repository('foo/bar')._agent)
+  end
+
   def test_fake_releases
     o = Fbe.octo(loog: Loog::NULL, global: {}, options: Judges::Options.new({ 'testing' => true }))
     list = o.releases('yegor256/test')
@@ -1480,6 +1606,21 @@ class TestOcto < Fbe::Test
     refute_equal(list[0][:tag_name], list[1][:tag_name])
     rel = o.release('https://example.com')
     assert_equal('0.19.0', rel[:tag_name])
+  end
+
+  def test_fake_release_resources_can_be_fetched_and_distinguished
+    o = Fbe.octo(loog: Loog::NULL, global: {}, options: Judges::Options.new({ 'testing' => true }))
+    releases = o.releases('foo/bar')
+    refute_equal(releases.first[:node_id], releases.last[:node_id])
+    refute_equal(releases.first[:node_id], o.releases('foo/baz').first[:node_id])
+    assert_equal(releases.first[:node_id], o.releases('Foo/Bar').first[:node_id])
+    releases.each do |release|
+      assert_equal("https://api.github.com/repos/foo/bar/releases/#{release[:id]}", release[:url])
+      fetched = o.release(release[:url])
+      assert_equal(release[:id], fetched[:id])
+      assert_equal(release[:node_id], fetched[:node_id])
+      assert_equal(release[:tag_name], fetched[:tag_name])
+    end
   end
 
   def test_fake_milestones
@@ -1507,10 +1648,22 @@ class TestOcto < Fbe::Test
 
   def test_fake_pull_requests
     o = Fbe.octo(loog: Loog::NULL, global: {}, options: Judges::Options.new({ 'testing' => true }))
-    prs = o.pull_requests('yegor256/test')
+    prs = o.pull_requests('yegor256/test', state: 'all')
     assert_equal(2, prs.size)
     assert_equal(100, prs[0][:number])
     assert_equal(95, prs[1][:number])
+  end
+
+  def test_fake_pull_requests_default_to_open
+    o = Fbe::FakeOctokit.new
+    assert_equal([95], o.pull_requests('foo/bar').map { |p| p[:number] })
+  end
+
+  def test_fake_pull_requests_filter_by_state
+    o = Fbe::FakeOctokit.new
+    assert_equal([95], o.pull_requests('foo/bar', state: 'open').map { |p| p[:number] })
+    assert_equal([100], o.pull_requests('foo/bar', state: 'closed').map { |p| p[:number] })
+    assert_equal([100, 95], o.pull_requests('foo/bar', state: 'all').map { |p| p[:number] })
   end
 
   def test_fake_pull_request_reviews
@@ -1522,7 +1675,7 @@ class TestOcto < Fbe::Test
 
   def test_fake_pull_request_matches_the_list
     o = Fbe.octo(loog: Loog::NULL, global: {}, options: Judges::Options.new({ 'testing' => true }))
-    o.pull_requests('yegor256/test').each do |listed|
+    o.pull_requests('yegor256/test', state: 'all').each do |listed|
       fetched = o.pull_request('yegor256/test', listed[:number])
       assert_equal(listed[:id], fetched[:id])
       assert_equal(listed[:state], fetched[:state])
@@ -1583,7 +1736,15 @@ class TestOcto < Fbe::Test
 
   def test_fake_get
     o = Fbe.octo(loog: Loog::NULL, global: {}, options: Judges::Options.new({ 'testing' => true }))
-    assert_equal({}, o.get('/rate_limit'))
+    assert_equal({}, o.get('/user'))
+  end
+
+  def test_fake_get_of_rate_limit_agrees_with_rate_limit
+    o = Fbe.octo(loog: Loog::NULL, global: {}, options: Judges::Options.new({ 'testing' => true }))
+    json = o.get('/rate_limit')
+    assert_equal(o.rate_limit.remaining, json.dig(:rate, :remaining))
+    assert_equal(o.rate_limit.remaining, json.dig(:resources, :core, :remaining))
+    assert_predicate(json.dig(:resources, :search, :remaining), :positive?)
   end
 
   def test_fake_search_commits
@@ -1631,9 +1792,11 @@ class TestOcto < Fbe::Test
   def test_fake_repository_events_order_dont_depend_on_repo
     seed = Random.new_seed
     rand = Random.new(seed)
-    one = Fbe::FakeOctokit.new.repository_events("a/#{rand.rand(1_000_000)}", {}).map { _1[:id] }
-    two = Fbe::FakeOctokit.new.repository_events("ы/#{'д' * rand.rand(1..50)}", {}).map { _1[:id] }
-    assert_equal(one, two, "events of two repos come in different order (seed: #{seed})")
+    one = Fbe::FakeOctokit.new.repository_events("a/#{rand.rand(1_000_000)}", {})
+    two = Fbe::FakeOctokit.new.repository_events("ы/#{'д' * rand.rand(1..50)}", {})
+    shape = ->(events) { events.map { |event| [event[:type], event[:payload][:action]] } }
+    assert_equal(shape.call(one), shape.call(two), "event order differs by repository (seed: #{seed})")
+    assert_empty(one.map { _1[:id] } & two.map { _1[:id] }, "two repositories share an event ID (seed: #{seed})")
   end
 
   def test_fake_repository_events_keep_order_between_calls
@@ -1721,11 +1884,55 @@ class TestOcto < Fbe::Test
     assert(o.remove_organization_membership('zerocracy', 'yegor256'))
   end
 
+  def test_milestone_state_excludes_open_milestones_from_a_closed_listing
+    client = Fbe::FakeOctokit.new
+    assert_empty(client.list_milestones('foo/bar', state: 'closed'))
+    assert_equal([1, 2], client.list_milestones('foo/bar', state: 'open').map(&:number))
+  end
+
   def test_fake_repository_workflow_runs
     o = Fbe.octo(loog: Loog::NULL, global: {}, options: Judges::Options.new({ 'testing' => true }))
     result = o.repository_workflow_runs('yegor256/test')
     assert_equal(2, result[:total_count])
     result[:workflow_runs].each { |run| assert_equal('completed', run[:status]) }
+  end
+
+  def test_run_window_filters_the_count_before_paging
+    client = Fbe::FakeOctokit.new
+    client.define_singleton_method(:random_time) { Time.utc(2026, 1, 8, 12) }
+    empty = client.repository_workflow_runs('foo/bar', created: '2026-01-01..2026-01-07', per_page: 1)
+    assert_equal(0, empty.total_count)
+    assert_empty(empty.workflow_runs)
+    window = '2026-01-07T12:00:00Z..2026-01-09T12:00:00Z'
+    first = client.repository_workflow_runs('foo/bar', created: window, per_page: 1)
+    second = client.repository_workflow_runs('foo/bar', created: window, per_page: 1, page: 2)
+    assert_equal(2, first.total_count)
+    assert_equal([10_438_531_072], first.workflow_runs.map(&:id))
+    assert_equal([10_438_531_073], second.workflow_runs.map(&:id))
+  end
+
+  def test_run_window_honors_day_and_timestamp_boundaries
+    client = Fbe::FakeOctokit.new
+    client.define_singleton_method(:random_time) { Time.utc(2026, 1, 8, 12) }
+    %w[2026-01-08 >=2026-01-08 2026-01-08..* *..2026-01-08].each do |created|
+      assert_equal(2, client.repository_workflow_runs('foo/bar', created:).total_count, created)
+    end
+    %w[>2026-01-08 <2026-01-08T12:00:00Z].each do |created|
+      assert_equal(0, client.repository_workflow_runs('foo/bar', created:).total_count, created)
+    end
+  end
+
+  def test_run_window_keeps_creation_dates_stable_between_pages
+    client = Fbe::FakeOctokit.new
+    clock = Time.utc(2026, 1, 8, 12)
+    client.define_singleton_method(:random_time) { clock }
+    first = client.repository_workflow_runs('foo/bar', created: '2026-01-08', per_page: 1)
+    clock += 86_400
+    second = client.repository_workflow_runs('foo/bar', created: '2026-01-08', per_page: 1, page: 2)
+    assert_equal(2, first.total_count)
+    assert_equal(first.total_count, second.total_count)
+    assert_equal([10_438_531_073], second.workflow_runs.map(&:id))
+    assert_equal(first.workflow_runs.first.created_at, client.workflow_run('foo/bar', 10_438_531_072).created_at)
   end
 
   def test_fake_shellcheck_workflow_uses_push_event
@@ -1742,5 +1949,15 @@ class TestOcto < Fbe::Test
       refute_nil(result[:head_sha], "for workflow run #{id}")
       refute_nil(result[:repository], "for workflow run #{id}")
     end
+  end
+
+  def test_fake_search_closes_every_item_of_a_closed_query
+    found = Fbe::FakeOctokit.new.search_issues('repo:foo/bar type:issue closed:>2024-08-01')[:items]
+    assert_empty(found.reject { |i| i[:state] == 'closed' && i[:closed_at].is_a?(Time) && i[:user] }, found.inspect)
+  end
+
+  def test_fake_search_marks_every_pull_as_a_pull
+    found = Fbe::FakeOctokit.new.search_issues('repo:foo/bar type:pr is:unmerged')[:items]
+    assert_empty(found.reject { |i| i.key?(:pull_request) && i[:state] == 'open' && i[:closed_at].nil? }, found.inspect)
   end
 end
