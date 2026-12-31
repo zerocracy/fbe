@@ -3,6 +3,7 @@
 # SPDX-FileCopyrightText: Copyright (c) 2024-2026 Zerocracy
 # SPDX-License-Identifier: MIT
 
+require 'base64'
 require 'time'
 require 'zlib'
 
@@ -20,7 +21,7 @@ require 'zlib'
 #   client = Fbe::FakeOctokit.new
 #   repo = client.repository('octocat/hello-world')
 #   puts repo[:full_name]  # => "octocat/hello-world"
-#   puts repo[:id]         # => 1224 (deterministic from name)
+#   puts repo[:id]         # => 3614143303 (deterministic from name)
 #
 # @note All methods return static or pseudo-random data
 # @note No actual API calls are made
@@ -44,7 +45,7 @@ class Fbe::FakeOctokit # rubocop:disable Metrics/ClassLength
   # @return [Integer, String] The CRC-32 of the name if input is a string, otherwise the original input
   # @example
   #   fake_client = Fbe::FakeOctokit.new
-  #   fake_client.name_to_number("octocat") #=> 1483505668
+  #   fake_client.name_to_number("octocat") #=> 1627039078
   #   fake_client.name_to_number(42) #=> 42
   def name_to_number(name)
     return name unless name.is_a?(String)
@@ -310,21 +311,31 @@ class Fbe::FakeOctokit # rubocop:disable Metrics/ClassLength
   # Gets workflow runs for a repository.
   #
   # @param [String] repo The repository name
-  # @param [Hash] _opts Additional options (not used in mock)
+  # @param [Hash] opts Creation date filters and pagination options
   # @return [Hash] Information about workflow runs including counts and details
   # @example
   #   fake_client = Fbe::FakeOctokit.new
   #   result = fake_client.repository_workflow_runs('octocat/Hello-World')
   #   result[:total_count] #=> 2
-  def repository_workflow_runs(repo, _opts = {})
-    {
-      total_count: 2,
-      workflow_runs: [
-        workflow_run(repo, 10_438_531_072),
-        workflow_run(repo, 10_438_531_073)
-      ]
-    }
+  def repository_workflow_runs(repo, opts = {})
+    runs = [10_438_531_072, 10_438_531_073].map { |id| workflow_run(repo, id) }
+    runs.select! { |run| within?(run[:created_at], opts[:created]) } if opts[:created]
+    size = Integer(opts.fetch(:per_page, 30))
+    offset = (Integer(opts.fetch(:page, 1)) - 1) * size
+    { total_count: runs.size, workflow_runs: runs.slice(offset, size) || [] }
   end
+
+  def within?(time, window)
+    compare =
+      lambda do |value|
+        value.include?('T') ? time <=> Time.iso8601(value) : time.getutc.to_date <=> Date.iso8601(value)
+      end
+    low, high = window.split('..', 2)
+    return (low == '*' || compare.call(low) >= 0) && (high == '*' || compare.call(high) <= 0) if high
+    operation, date = window.match(/\A(>=|<=|>|<)?(.+)\z/).captures
+    compare.call(date).public_send(operation || '==', 0)
+  end
+  private :within?
 
   # Gets usage information for a specific workflow run.
   #
@@ -371,23 +382,27 @@ class Fbe::FakeOctokit # rubocop:disable Metrics/ClassLength
   # Lists mock milestones, including one without a deadline.
   #
   # @param [String] _repo Repository name (ignored in mock)
-  # @param [Hash] _options Query options (ignored in mock)
+  # @param [Hash] options Query options, including the milestone state ('open', 'closed' or 'all')
   # @return [Array<Hash>] Milestones with the fields used by milestone judges
   # @example
   #   client.list_milestones('octocat/Hello-World', state: 'all')
   #   # => [{:id=>1, :number=>1, :title=>"Milestone 1", ...}, ...]
-  def list_milestones(_repo, _options = {})
-    [1, 2].map do |number|
-      {
-        id: number,
-        number:,
-        title: "Milestone #{number}",
-        state: 'open',
-        created_at: Time.utc(2026, 1, number),
-        due_on: number == 1 ? Time.utc(2026, 2, 1) : nil,
-        creator: user(526_301)
-      }
-    end
+  def list_milestones(_repo, options = {})
+    state = options.fetch(:state, 'open').to_s
+    milestones =
+      [1, 2].map do |number|
+        {
+          id: number,
+          number:,
+          title: "Milestone #{number}",
+          state: 'open',
+          created_at: Time.utc(2026, 1, number),
+          due_on: number == 1 ? Time.utc(2026, 2, 1) : nil,
+          creator: user(526_301)
+        }
+      end
+    milestones.reject! { |milestone| state != 'all' && state != milestone[:state] }
+    milestones
   end
 
   # Gets a single release.
@@ -405,7 +420,8 @@ class Fbe::FakeOctokit # rubocop:disable Metrics/ClassLength
     n = tail.nil? ? nil : Integer(tail, 10)
     {
       id: n || name_to_number(url),
-      node_id: 'RE_kwDOL6GCO84J7Cen',
+      url:,
+      node_id: Base64.strict_encode64("Release:#{url.to_s.downcase}"),
       tag_name: "0.19.#{n || 0}",
       target_commitish: 'master',
       name: 'just a fake name',
@@ -628,7 +644,7 @@ class Fbe::FakeOctokit # rubocop:disable Metrics/ClassLength
         changed_files: 2
       }
     else
-      fixture = pull_requests(repo).find { |p| p[:number] == number }&.to_attrs || {}
+      fixture = pull_requests(repo, state: 'all').find { |p| p[:number] == number }&.to_attrs || {}
       {
         id: 42,
         number:,
@@ -653,12 +669,12 @@ class Fbe::FakeOctokit # rubocop:disable Metrics/ClassLength
   # Lists pull requests for a repository.
   #
   # @param [String] _repo Repository name (ignored in mock)
-  # @param [Hash] _options Query options (ignored in mock)
+  # @param [Hash] options Query options, including +state:+ ('open', 'closed', or 'all'; defaults to 'open')
   # @return [Array<Hash>] Array of pull request hashes
   # @example
   #   client.pull_requests('octocat/Hello-World', state: 'open')
-  #   # => [{:number=>100, :state=>"closed", :title=>"#90: some title", ...}]
-  def pull_requests(_repo, _options = {})
+  #   # => [{:number=>95, :state=>"open", :title=>"#80: some title", ...}]
+  def pull_requests(_repo, options = {})
     [
       {
         id: 2_072_543_250,
@@ -718,7 +734,7 @@ class Fbe::FakeOctokit # rubocop:disable Metrics/ClassLength
           repo: repository('zerocracy/repo')
         }
       }
-    ]
+    ].select { |pull| options.fetch(:state, 'open') == 'all' || pull[:state] == options.fetch(:state, 'open') }
   end
 
   def pull_request_reviews(_repo, _number)
@@ -768,70 +784,95 @@ class Fbe::FakeOctokit # rubocop:disable Metrics/ClassLength
     }
   end
 
+  # Searches issues and pull requests.
+  #
+  # Every item carries +state+, +closed_at+ and +user+, the way GitHub answers:
+  # +closed_at+ is set only when the query asks for +closed:+ or +is:closed+,
+  # and every item of a +type:pr+ query has a +pull_request+ object.
+  #
+  # @param [String] query The search query
+  # @param [Hash] _options Additional options (not used in mock)
+  # @return [Hash] The total count and the items found
+  # @example
+  #   client.search_issues('repo:foo/bar type:issue closed:>2024-08-01')[:items].first[:closed_at]
+  #   # => 2024-08-21 19:00:00 UTC
   def search_issues(query, _options = {})
-    if query.include?('type:pr') && query.include?('is:unmerged')
-      {
-        total_count: 1,
-        incomplete_results: false,
-        items: [
-          {
-            id: 42,
-            number: 10,
-            title: 'Awesome PR 10'
-          }
-        ]
-      }
-    elsif query.include?('type:pr') && query.include?('is:merged')
-      {
-        total_count: 1,
-        incomplete_results: false,
-        items: [
-          {
-            id: 42,
-            number: 10,
-            title: 'Awesome PR 10',
-            created_at: Time.parse('2024-08-21 19:00:00 UTC'),
-            pull_request: { merged_at: Time.parse('2024-08-23 19:00:00 UTC') }
-          }
-        ]
-      }
-    elsif query.include?('type:pr')
-      {
-        total_count: 2,
-        incomplete_results: false,
-        items: [
-          {
-            id: 42,
-            number: 10,
-            title: 'Awesome PR 10',
-            created_at: Time.parse('2024-08-21 19:00:00 UTC')
-          },
-          {
-            id: 43,
-            number: 11,
-            title: 'Awesome PR 11',
-            created_at: Time.parse('2024-08-21 20:00:00 UTC')
-          }
-        ]
-      }
-    else
-      {
-        total_count: 1,
-        incomplete_results: false,
-        items: [
-          {
-            number: 42,
-            labels: [
-              {
-                name: 'bug'
-              }
-            ],
-            user: { login: 'yegor256', id: 526_301, type: 'User' },
-            created_at: Time.parse('2024-08-20 19:00:00 UTC')
-          }
-        ]
-      }
-    end
+    found =
+      if query.include?('type:pr') && query.include?('is:unmerged')
+        {
+          total_count: 1,
+          incomplete_results: false,
+          items: [
+            {
+              id: 42,
+              number: 10,
+              title: 'Awesome PR 10'
+            }
+          ]
+        }
+      elsif query.include?('type:pr') && query.include?('is:merged')
+        {
+          total_count: 1,
+          incomplete_results: false,
+          items: [
+            {
+              id: 42,
+              number: 10,
+              title: 'Awesome PR 10',
+              created_at: Time.parse('2024-08-21 19:00:00 UTC'),
+              pull_request: { merged_at: Time.parse('2024-08-23 19:00:00 UTC') }
+            }
+          ]
+        }
+      elsif query.include?('type:pr')
+        {
+          total_count: 2,
+          incomplete_results: false,
+          items: [
+            {
+              id: 42,
+              number: 10,
+              title: 'Awesome PR 10',
+              created_at: Time.parse('2024-08-21 19:00:00 UTC')
+            },
+            {
+              id: 43,
+              number: 11,
+              title: 'Awesome PR 11',
+              created_at: Time.parse('2024-08-21 20:00:00 UTC')
+            }
+          ]
+        }
+      else
+        {
+          total_count: 1,
+          incomplete_results: false,
+          items: [
+            {
+              number: 42,
+              labels: [
+                {
+                  name: 'bug'
+                }
+              ],
+              user: { login: 'yegor256', id: 526_301, type: 'User' },
+              created_at: Time.parse('2024-08-20 19:00:00 UTC')
+            }
+          ]
+        }
+      end
+    closed = query.include?('closed:') || query.include?('is:closed')
+    found.merge(
+      items: found[:items].map do |i|
+        item = {
+          state: closed ? 'closed' : 'open',
+          closed_at: (i.dig(:pull_request, :merged_at) || Time.parse('2024-08-24 19:00:00 UTC') if closed),
+          user: { login: 'yegor256', id: 526_301, type: 'User' }
+        }.merge(i)
+        item[:pull_request] ||= { merged_at: nil } if query.include?('type:pr')
+        item
+      end
+    )
   end
 
   def commits_since(repo, _since)
@@ -874,14 +915,17 @@ class Fbe::FakeOctokit # rubocop:disable Metrics/ClassLength
 
   # Performs a raw GET request against an arbitrary API path.
   #
-  # @param [String] _path The API path (ignored in mock)
+  # @param [String] path The API path, only +/rate_limit+ gets a real answer
   # @param [Hash] _options Additional options (not used in mock)
-  # @return [Hash] An empty Hash
+  # @return [Hash] The quota for +/rate_limit+, the way GitHub reports it, otherwise an empty Hash
   # @example
   #   fake_client = Fbe::FakeOctokit.new
-  #   fake_client.get('/rate_limit') #=> {}
-  def get(_path, _options = {})
-    {}
+  #   fake_client.get('/rate_limit')[:resources][:search][:remaining] #=> 30
+  def get(path, _options = {})
+    return {} unless path == '/rate_limit'
+    reset = Time.now.to_i + 3600
+    core = { limit: 5000, remaining: rate_limit.remaining, reset:, used: 5000 - rate_limit.remaining }
+    { resources: { core:, search: { limit: 30, remaining: 30, reset:, used: 0 } }, rate: core }
   end
 
   def search_commits(_query, _options = {})
@@ -1005,9 +1049,10 @@ class Fbe::FakeOctokit # rubocop:disable Metrics/ClassLength
 
   def repository_events(repo, _options = {}) # rubocop:disable Metrics/MethodLength
     time = Time.now
+    prefix = name_to_number(repo) * 1000
     [
       {
-        id: '123',
+        id: (prefix + 123).to_s,
         type: 'PushEvent',
         repo: {
           id: name_to_number(repo),
@@ -1029,7 +1074,7 @@ class Fbe::FakeOctokit # rubocop:disable Metrics/ClassLength
         public: true
       },
       {
-        id: '124',
+        id: (prefix + 124).to_s,
         type: 'IssuesEvent',
         repo: {
           id: name_to_number(repo),
@@ -1051,7 +1096,7 @@ class Fbe::FakeOctokit # rubocop:disable Metrics/ClassLength
         public: true
       },
       {
-        id: '125',
+        id: (prefix + 125).to_s,
         type: 'IssuesEvent',
         repo: {
           id: name_to_number(repo),
@@ -1073,7 +1118,7 @@ class Fbe::FakeOctokit # rubocop:disable Metrics/ClassLength
         public: true
       },
       {
-        id: '42',
+        id: (prefix + 42).to_s,
         created_at: time - 240,
         actor: { id: 42 },
         type: 'PullRequestEvent',
@@ -1106,7 +1151,7 @@ class Fbe::FakeOctokit # rubocop:disable Metrics/ClassLength
         }
       },
       {
-        id: '43',
+        id: (prefix + 43).to_s,
         created_at: time - 180,
         actor: { id: 42 },
         type: 'PullRequestEvent',
@@ -1564,6 +1609,7 @@ class Fbe::FakeOctokit # rubocop:disable Metrics/ClassLength
   end
 
   def workflow_run(repo, id)
+    @created ||= {}
     known = [
       { id: 10_438_531_072, event: 'pull_request', conclusion: 'success', name: 'make' },
       { id: 10_438_531_073, event: 'pull_request', conclusion: 'success', name: 'copyrights' },
@@ -1579,7 +1625,7 @@ class Fbe::FakeOctokit # rubocop:disable Metrics/ClassLength
       status: 'completed',
       started_at: '2024-08-18T08:04:44Z',
       completed_at: '2024-08-18T08:20:17Z',
-      created_at: random_time,
+      created_at: @created[[repo.to_s.downcase, id]] ||= random_time,
       run_started_at: random_time,
       workflow_id: known[:id],
       repository: repository(repo)

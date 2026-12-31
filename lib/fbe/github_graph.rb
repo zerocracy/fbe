@@ -222,6 +222,7 @@ class Fbe::Graph # rubocop:disable Metrics/ClassLength
         }
       GRAPHQL
     ).to_h
+    raise(Fbe::Error, "Repository '#{owner}/#{name}' not found") if result['repository'].nil?
     {
       'issues' => result.dig('repository', 'issues', 'totalCount') || 0,
       'pulls' => result.dig('repository', 'pullRequests', 'totalCount') || 0
@@ -431,7 +432,9 @@ class Fbe::Graph # rubocop:disable Metrics/ClassLength
         }
       GRAPHQL
     ).to_h
-    result['repository'].filter_map do |_k, v|
+    repository = result['repository']
+    raise(Fbe::Error, "Repository '#{owner}/#{name}' not found") if repository.nil?
+    repository.filter_map do |_k, v|
       next if v.nil?
       {
         'id' => v['id'],
@@ -573,8 +576,8 @@ class Fbe::Graph # rubocop:disable Metrics/ClassLength
       releases = result.dig('repository', 'releases', 'nodes')
       break if releases.nil? || releases.empty?
       dates = releases.reject { _1['isDraft'] }.filter_map { _1['publishedAt'] && Time.parse(_1['publishedAt']) }
-      total += dates.count { _1 > since && _1 <= till }
-      break if releases.all? { _1['publishedAt'] && Time.parse(_1['publishedAt']) < since }
+      total += dates.count { _1.between?(since, till) }
+      break if releases.all? { _1['isDraft'] || (_1['publishedAt'] && Time.parse(_1['publishedAt']) < since) }
       break unless result.dig('repository', 'releases', 'pageInfo', 'hasNextPage')
       cursor = result.dig('repository', 'releases', 'pageInfo', 'endCursor')
     end
@@ -774,14 +777,14 @@ class Fbe::Graph # rubocop:disable Metrics/ClassLength
     #
     # @param [String] owner Repository owner
     # @param [String] name Repository name
-    # @param [Integer] _number Pull request number (ignored)
+    # @param [Integer] number Pull request number
     # @return [Array<Hash>] Array of conversation threads
     # @example
-    #   fake.resolved_conversations('zerocracy', 'baza', 42)
+    #   fake.resolved_conversations('zerocracy', 'baza', 172)
     #   # => [conversation data for zerocracy_baza]
-    def resolved_conversations(owner, name, _number)
-      data = { zerocracy_baza: [conversation('PRRT_kwDOK2_4A85BHZAR')] }
-      data[:"#{owner}_#{name}"] || []
+    def resolved_conversations(owner, name, number)
+      return [] unless owner.to_s.casecmp?('zerocracy') && name.to_s.casecmp?('baza') && number == 172
+      [conversation('PRRT_kwDOK2_4A85BHZAR')]
     end
 
     # Returns mock issue and pull request counts.
@@ -897,13 +900,13 @@ class Fbe::Graph # rubocop:disable Metrics/ClassLength
       end
     end
 
-    def pull_requests_with_reviews(_owner, _name, _since, **)
+    def pull_requests_with_reviews(owner, name, since, **)
+      pulls =
+        pull_request_reviews(owner, name, pulls: [[2, nil], [5, nil], [21, nil]]).filter_map do |pull|
+          pull.slice('id', 'number') if pull['reviews'].any? { |review| review['submitted_at'] >= since }
+        end
       {
-        'pulls_with_reviews' => [
-          { 'id' => 'PR_kwDOL6J6Ss6iprCx', 'number' => 2 },
-          { 'id' => 'PR_kwDOL6J6Ss6rhJ7T', 'number' => 5 },
-          { 'id' => 'PR_kwDOL6J6Ss6r13fG', 'number' => 21 }
-        ],
+        'pulls_with_reviews' => pulls,
         'has_next_page' => false,
         'next_cursor' => 'Y3Vyc29yOnYyOpHOdh_xUw=='
       }
@@ -987,16 +990,17 @@ class Fbe::Graph # rubocop:disable Metrics/ClassLength
             {
               'id' => 'PRRC_kwDOK2_4A85l3obO',
               'body' => 'first message',
-              'author' => { '__typename' => 'User', 'login' => 'reviewer' },
+              'author' => { 'login' => 'reviewer' },
               'createdAt' => '2024-08-08T09:41:46Z'
             },
             {
               'id' => 'PRRC_kwDOK2_4A85l3yTp',
               'body' => 'second message',
-              'author' => { '__typename' => 'User', 'login' => 'programmer' },
+              'author' => { 'login' => 'programmer' },
               'createdAt' => '2024-08-08T10:01:55Z'
             }
-          ]
+          ],
+          'pageInfo' => { 'endCursor' => 'Y3Vyc29yOnYyOpHOZd8k6Q==', 'hasNextPage' => false }
         }
       }
     end
