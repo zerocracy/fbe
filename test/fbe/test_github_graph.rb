@@ -243,6 +243,15 @@ class TestGitHubGraph < Fbe::Test
     assert_raises(StandardError) { Fbe.github_graph(loog: Loog::NULL, global:, options:) }
   end
 
+  def test_review_thread_owner_must_match_the_requested_pull
+    graph = Fbe::Graph::Fake.new
+    fixture = graph.resolved_conversations('zerocracy', 'baza', 172)
+    assert_equal(['PRRT_kwDOK2_4A85BHZAR'], fixture.map { |thread| thread.fetch('id') })
+    assert_empty(graph.resolved_conversations('zerocracy', 'baza', 173))
+    assert_empty(graph.resolved_conversations('zerocracy', 'other', 172))
+    assert_empty(graph.resolved_conversations('zerocracy', nil, 172))
+  end
+
   def test_gets_resolved_conversations
     skip("it's a live test, run it manually if you need it")
     WebMock.allow_net_connect!
@@ -417,6 +426,18 @@ class TestGitHubGraph < Fbe::Test
     assert_equal(1, result.count)
   end
 
+  def test_fake_conversation_authors_match_selected_fields
+    graph = Fbe.github_graph(options: Judges::Options.new('testing' => true), loog: Loog::NULL, global: {})
+    comments = graph.resolved_conversations('zerocracy', 'baza', 172).first['comments']['nodes']
+    assert_equal([{ 'login' => 'reviewer' }, { 'login' => 'programmer' }], comments.map { |c| c['author'] })
+  end
+
+  def test_fake_conversation_comments_include_pagination
+    graph = Fbe.github_graph(options: Judges::Options.new('testing' => true), loog: Loog::NULL, global: {})
+    comments = graph.resolved_conversations('zerocracy', 'baza', 172).first['comments']
+    assert_equal({ 'endCursor' => 'Y3Vyc29yOnYyOpHOZd8k6Q==', 'hasNextPage' => false }, comments['pageInfo'])
+  end
+
   def test_total_issues_and_pulls
     WebMock.disable_net_connect!
     graph = Fbe.github_graph(options: Judges::Options.new('testing' => true), loog: Loog::NULL, global: {})
@@ -473,6 +494,15 @@ class TestGitHubGraph < Fbe::Test
     assert_nil(removed['prev_issue_type'])
     assert_equal(526_301, removed.dig('actor', 'id'))
     assert_equal('yegor256', removed.dig('actor', 'login'))
+  end
+
+  def test_graph_pull_window_uses_the_reviews_in_its_own_fixtures
+    graph = Fbe::Graph::Fake.new
+    since = Time.utc(2025, 10, 3)
+    found = graph.pull_requests_with_reviews('foo', 'bar', since)['pulls_with_reviews']
+    assert_equal([5, 21], found.map { |pull| pull['number'] })
+    empty = graph.pull_requests_with_reviews('foo', 'bar', Time.utc(2026, 1, 1))
+    assert_empty(empty['pulls_with_reviews'])
   end
 
   def test_fake_pull_requests_with_reviews
@@ -726,6 +756,16 @@ class TestGitHubGraph < Fbe::Test
     result = graph.total_issues_and_pulls('foo', 'bar')
     assert_equal(0, result['issues'])
     assert_equal(0, result['pulls'])
+  end
+
+  def test_real_total_issues_and_pulls_raises_when_repo_not_found
+    WebMock.disable_net_connect!
+    graph = Fbe::Graph.new(token: 'test')
+    graph.define_singleton_method(:query) do |_qry|
+      { 'repository' => nil }
+    end
+    err = assert_raises(Fbe::Error) { graph.total_issues_and_pulls('foo', 'bar') }
+    assert_equal("Repository 'foo/bar' not found", err.message)
   end
 
   def test_real_resolved_conversations
